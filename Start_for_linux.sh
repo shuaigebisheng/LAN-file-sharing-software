@@ -18,12 +18,15 @@ for arg in "$@"; do
 done
 
 # ---------- 定位编译产物 ----------
-EXE_PATH=""
-if [ -x "dist/局域网互传" ]; then
-    EXE_PATH="dist/局域网互传"
-elif [ -x "./局域网互传" ]; then
-    EXE_PATH="./局域网互传"
-fi
+find_exe() {
+    for p in "dist/LanTransfer" "./LanTransfer" "dist/局域网互传" "./局域网互传"; do
+        if [ -x "$p" ]; then
+            echo "$p"
+            return
+        fi
+    done
+}
+EXE_PATH="$(find_exe)"
 
 # ---------- 定位 Python ----------
 PY=""
@@ -40,7 +43,7 @@ use_exe() {
 use_src() {
     if [ -z "$PY" ]; then
         echo "[X] 未找到 Python，也没有编译产物。"
-        echo "    请安装 Python，或先运行 ./build.sh 编译。"
+        echo "    请安装 Python，或先运行 ./build_for_linux.sh 编译。"
         exit 1
     fi
     for f in transfer.py qr.py web/index.html; do
@@ -62,16 +65,11 @@ use_src() {
 
 do_rebuild() {
     echo
-    echo "[编译] 调用 build.sh ..."
+    echo "[编译] 调用 build_for_linux.sh ..."
     echo
-    ./build.sh
+    ./build_for_linux.sh --no-pause
     # 重新定位
-    EXE_PATH=""
-    if [ -x "dist/局域网互传" ]; then
-        EXE_PATH="dist/局域网互传"
-    elif [ -x "./局域网互传" ]; then
-        EXE_PATH="./局域网互传"
-    fi
+    EXE_PATH="$(find_exe)"
     if [ -z "$EXE_PATH" ]; then
         echo "[X] 编译完成但未找到输出文件"
         exit 1

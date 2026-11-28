@@ -38,6 +38,7 @@ import time
 import shutil
 import socket
 import hashlib
+import secrets
 import tempfile
 import zipfile
 import itertools
@@ -126,11 +127,12 @@ _SENDFILE_CHUNK = 8 * 1024 * 1024
 THUMB_MAX_SIZE = (240, 240)
 THUMB_QUALITY  = 78
 
-# 缩略图未就绪时的占位图（内嵌 SVG，几百字节）
+# 缩略图未就绪时的占位图（内嵌 SVG，特定尺寸 243x241 供前端可靠识别占位态，
+# 因真实缩略图最大 240x240 不会撞车，且浏览器 img.currentSrc 不会反映 302 目标）
 _THUMB_PLACEHOLDER_PATH = "/static/thumb-pending.svg"
 _THUMB_PLACEHOLDER_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" '
-    'width="240" height="240">'
+    'width="243" height="241">'
     '<circle cx="108" cy="100" r="10" fill="rgba(128,128,128,0.4)"/>'
     '<path d="M64 158l38-42 30 34 18-18 26 26z" '
     'fill="rgba(128,128,128,0.25)"/>'
@@ -138,7 +140,7 @@ _THUMB_PLACEHOLDER_SVG = (
 ).encode("utf-8")
 
 
-def read_web_file(name):
+def read_web_file_bytes(name):
     safe = os.path.basename(name)
     candidates = [
         os.path.join(BASE_DIR, "web", safe),
@@ -146,11 +148,21 @@ def read_web_file(name):
     ]
     for path in candidates:
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, "rb") as f:
                 return f.read()
         except OSError:
             continue
     return None
+
+
+def read_web_file(name):
+    raw = read_web_file_bytes(name)
+    if raw is None:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def set_shared_dir(new_dir):
@@ -167,6 +179,9 @@ def set_shared_dir(new_dir):
     except OSError as e:
         return False, str(e)
     SHARED_DIR = new_dir
+
+    with _THUMB_FAILED_LOCK:
+        _THUMB_FAILED.clear()
 
     try:
         if os.path.isdir(THUMB_DIR):
@@ -236,12 +251,37 @@ def _part_path(name, size, cid=""):
 
 _THUMB_SEM = threading.Semaphore(2)
 _THUMB_FAILED = set()
+_THUMB_INFLIGHT = {}
 _THUMB_FAILED_LOCK = threading.Lock()
 
 
-def _thumb_path(name):
+def _thumb_key(name, st):
     safe = os.path.basename(name)
-    return os.path.join(THUMB_DIR, safe + ".jpg")
+    name_h = hashlib.md5(safe.encode("utf-8", "replace")).hexdigest()[:12]
+    fp_h = hashlib.md5(f"{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:12]
+    return name_h, f"{name_h}_{fp_h}"
+
+
+def _thumb_path(name, st=None):
+    if st is None:
+        return os.path.join(THUMB_DIR, os.path.basename(name) + ".jpg")
+    _, key = _thumb_key(name, st)
+    return os.path.join(THUMB_DIR, key + ".jpg")
+
+
+def _cleanup_old_thumbs(name_h, keep_filename):
+    try:
+        if not os.path.isdir(THUMB_DIR):
+            return
+        prefix = name_h + "_"
+        for fn in os.listdir(THUMB_DIR):
+            if fn.startswith(prefix) and fn != keep_filename and fn.endswith(".jpg"):
+                try:
+                    os.remove(os.path.join(THUMB_DIR, fn))
+                except OSError:
+                    pass
+    except OSError:
+        pass
 
 
 def _is_image_file(name):
@@ -249,12 +289,19 @@ def _is_image_file(name):
     return ctype.startswith("image/")
 
 
-def _generate_thumbnail_sync(src_path, name):
+def _generate_thumbnail_sync(src_path, name, st=None):
     if not _HAS_PIL:
         return False
 
-    tmp_path = _thumb_path(name) + ".tmp"
-    dst_path = _thumb_path(name)
+    try:
+        if st is None:
+            st = os.stat(src_path)
+    except OSError:
+        return False
+
+    name_h, key = _thumb_key(name, st)
+    dst_path = os.path.join(THUMB_DIR, key + ".jpg")
+    tmp_path = f"{dst_path}.{threading.get_ident()}.tmp"
 
     try:
         os.makedirs(THUMB_DIR, exist_ok=True)
@@ -280,6 +327,7 @@ def _generate_thumbnail_sync(src_path, name):
             im.save(tmp_path, "JPEG", quality=THUMB_QUALITY, optimize=True)
 
         os.replace(tmp_path, dst_path)
+        _cleanup_old_thumbs(name_h, key + ".jpg")
         return True
 
     except Exception as e:
@@ -290,29 +338,48 @@ def _generate_thumbnail_sync(src_path, name):
         except OSError:
             pass
         with _THUMB_FAILED_LOCK:
-            _THUMB_FAILED.add(name)
+            _THUMB_FAILED.add(key)
         return False
 
 
-def _generate_thumbnail_async(src_path, name):
+def _generate_thumbnail_async(src_path, name, st=None):
     if not _HAS_PIL:
-        return
+        return None
     if not _is_image_file(name):
-        return
+        return None
 
+    try:
+        if st is None:
+            st = os.stat(src_path)
+    except OSError:
+        return None
+
+    _, key = _thumb_key(name, st)
     with _THUMB_FAILED_LOCK:
-        if name in _THUMB_FAILED:
-            return
+        if key in _THUMB_FAILED:
+            return None
+        existing = _THUMB_INFLIGHT.get(key)
+        if existing is not None:
+            return existing
+        ev = threading.Event()
+        _THUMB_INFLIGHT[key] = ev
 
     def _job():
-        with _THUMB_SEM:
-            ok = _generate_thumbnail_sync(src_path, name)
-            if ok:
-                push_log(f"🖼 已生成缩略图 {name}")
+        try:
+            with _THUMB_SEM:
+                ok = _generate_thumbnail_sync(src_path, name, st=st)
+                if ok:
+                    push_log(f"🖼 已生成缩略图 {name}")
+        finally:
+            ev.set()
+            with _THUMB_FAILED_LOCK:
+                if _THUMB_INFLIGHT.get(key) is ev:
+                    del _THUMB_INFLIGHT[key]
 
     t = threading.Thread(target=_job, daemon=True,
                          name="thumb-" + name[:24])
     t.start()
+    return ev
 
 
 # =====================================================================
@@ -677,12 +744,12 @@ def _render_ooxml(full_path, ext):
         return None
     if size > _OOXML_MAX_FILE:
         return None
-    if ext == "docx":
-        return None
     if not zipfile.is_zipfile(full_path):
         return None
     try:
         with zipfile.ZipFile(full_path, "r") as zf:
+            if ext == "docx":
+                return _render_docx(zf)
             if ext == "xlsx":
                 return _render_xlsx(zf)
             if ext == "pptx":
@@ -1524,6 +1591,85 @@ def stream_file_to_socket(sock, f, start, length, on_progress=None):
 
 
 # =====================================================================
+#  HTTP Range 解析 & ZIP 一次性下载票据
+# =====================================================================
+
+_ZIP_TICKETS = {}
+_ZIP_TICKETS_LOCK = threading.Lock()
+_ZIP_TICKET_TTL = 120.0
+
+
+def _create_zip_ticket(me_key, safe_names):
+    now = time.time()
+    token = secrets.token_urlsafe(24)
+    with _ZIP_TICKETS_LOCK:
+        for k in list(_ZIP_TICKETS.keys()):
+            if now - _ZIP_TICKETS[k]["t"] > _ZIP_TICKET_TTL:
+                del _ZIP_TICKETS[k]
+        _ZIP_TICKETS[token] = {
+            "me": me_key,
+            "names": list(safe_names),
+            "t": now,
+        }
+    return token
+
+
+def _consume_zip_ticket(token, me_key):
+    now = time.time()
+    with _ZIP_TICKETS_LOCK:
+        for k in list(_ZIP_TICKETS.keys()):
+            if now - _ZIP_TICKETS[k]["t"] > _ZIP_TICKET_TTL:
+                del _ZIP_TICKETS[k]
+        rec = _ZIP_TICKETS.get(token)
+        if not rec or rec["me"] != me_key:
+            return None
+        del _ZIP_TICKETS[token]
+        return rec["names"]
+
+
+def _parse_range(range_header, size):
+    """
+    解析 HTTP Range 请求头。
+    返回 (is_range, start, end, unsatisfiable)。
+    对于 size == 0 的空文件，若带有 Range 头则返回 unsatisfiable=True，
+    否则返回 (False, 0, -1, False) 以便发送 200 + Content-Length: 0。
+    """
+    if not range_header or not range_header.startswith("bytes="):
+        return False, 0, size - 1, False
+    if size <= 0:
+        return True, 0, -1, True
+
+    try:
+        spec = range_header[6:].split(",")[0].strip()
+        if "-" not in spec:
+            return False, 0, size - 1, False
+        s_str, e_str = spec.split("-", 1)
+        s_str = s_str.strip()
+        e_str = e_str.strip()
+        if s_str == "" and e_str:
+            n = int(e_str)
+            if n <= 0:
+                return True, 0, -1, True
+            start = max(0, size - n)
+            end = size - 1
+        elif s_str and e_str == "":
+            start = int(s_str)
+            end = size - 1
+        elif s_str and e_str:
+            start = int(s_str)
+            end = int(e_str)
+        else:
+            return False, 0, size - 1, False
+
+        if start < 0 or start >= size or start > end:
+            return True, 0, -1, True
+        end = min(end, size - 1)
+        return True, start, end, False
+    except (ValueError, IndexError):
+        return False, 0, size - 1, False
+
+
+# =====================================================================
 #  HTTP
 # =====================================================================
 
@@ -1606,16 +1752,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
-    def handle_one_request(self):
-        try:
-            peek = self.connection.recv(1, socket.MSG_PEEK)
-            if peek and peek[0] in (0x16, 0x80):
-                self.close_connection = True
-                return
-        except Exception:
-            self.close_connection = True
-            return
-
+    def _touch_current_client(self):
         try:
             ua = self.headers.get("User-Agent", "") if self.headers else ""
             ip = self.client_address[0]
@@ -1634,6 +1771,22 @@ class Handler(BaseHTTPRequestHandler):
             touch_client(client_key(ip), ip, name)
         except Exception:
             pass
+
+    def parse_request(self):
+        ok = super().parse_request()
+        if ok:
+            self._touch_current_client()
+        return ok
+
+    def handle_one_request(self):
+        try:
+            peek = self.connection.recv(1, socket.MSG_PEEK)
+            if peek and peek[0] in (0x16, 0x80):
+                self.close_connection = True
+                return
+        except Exception:
+            self.close_connection = True
+            return
 
         try:
             super().handle_one_request()
@@ -1719,6 +1872,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/office-pdf":
             self._handle_office_pdf(qs)
 
+        elif path == "/api/zip":
+            self._handle_zip_download(qs)
+
         elif path == "/upload/status":
             self._handle_status(qs)
 
@@ -1763,7 +1919,7 @@ class Handler(BaseHTTPRequestHandler):
                        extra={"Cache-Control": "public, max-age=86400"})
             return
 
-        content = read_web_file(rel)
+        content = read_web_file_bytes(rel)
         if content is None:
             self._send(404, "Not Found")
             return
@@ -2042,43 +2198,15 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         range_header = (self.headers.get("Range", "") if self.headers else "") or ""
-        start, end = 0, size - 1
-        is_range = False
+        is_range, start, end, unsatisfiable = _parse_range(range_header, size)
+        if unsatisfiable:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
 
-        if range_header.startswith("bytes="):
-            try:
-                spec = range_header[6:].split(",")[0].strip()
-                if "-" in spec:
-                    s_str, e_str = spec.split("-", 1)
-                    s_str = s_str.strip()
-                    e_str = e_str.strip()
-                    if s_str == "" and e_str:
-                        n = int(e_str)
-                        if n > 0:
-                            start = max(0, size - n)
-                            end = size - 1
-                            is_range = True
-                    elif s_str and e_str == "":
-                        start = int(s_str)
-                        end = size - 1
-                        is_range = True
-                    elif s_str and e_str:
-                        start = int(s_str)
-                        end = int(e_str)
-                        is_range = True
-
-                    if is_range:
-                        if start < 0 or end >= size or start > end:
-                            self.send_response(416)
-                            self.send_header("Content-Range", f"bytes */{size}")
-                            self.send_header("Content-Length", "0")
-                            self.end_headers()
-                            return
-            except (ValueError, IndexError):
-                is_range = False
-                start, end = 0, size - 1
-
-        length = end - start + 1
+        length = (end - start + 1) if size > 0 else 0
 
         if is_range:
             self.send_response(206)
@@ -2092,7 +2220,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
-        if self.command == "HEAD":
+        if self.command == "HEAD" or length == 0:
             return
 
         try:
@@ -2127,43 +2255,15 @@ class Handler(BaseHTTPRequestHandler):
         disp = prefix + "; filename*=UTF-8''" + urllib.parse.quote(safe)
 
         range_header = (self.headers.get("Range", "") if self.headers else "") or ""
-        start, end = 0, size - 1
-        is_range = False
+        is_range, start, end, unsatisfiable = _parse_range(range_header, size)
+        if unsatisfiable:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
 
-        if range_header.startswith("bytes="):
-            try:
-                spec = range_header[6:].split(",")[0].strip()
-                if "-" in spec:
-                    s_str, e_str = spec.split("-", 1)
-                    s_str = s_str.strip()
-                    e_str = e_str.strip()
-                    if s_str == "" and e_str:
-                        n = int(e_str)
-                        if n > 0:
-                            start = max(0, size - n)
-                            end = size - 1
-                            is_range = True
-                    elif s_str and e_str == "":
-                        start = int(s_str)
-                        end = size - 1
-                        is_range = True
-                    elif s_str and e_str:
-                        start = int(s_str)
-                        end = int(e_str)
-                        is_range = True
-
-                    if is_range:
-                        if start < 0 or end >= size or start > end:
-                            self.send_response(416)
-                            self.send_header("Content-Range", f"bytes */{size}")
-                            self.send_header("Content-Length", "0")
-                            self.end_headers()
-                            return
-            except (ValueError, IndexError):
-                is_range = False
-                start, end = 0, size - 1
-
-        length = end - start + 1
+        length = (end - start + 1) if size > 0 else 0
 
         if is_range:
             self.send_response(206)
@@ -2178,7 +2278,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
-        if self.command == "HEAD":
+        if self.command == "HEAD" or length == 0:
             return
 
         tid = None
@@ -2228,7 +2328,23 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, "Forbidden")
             return
 
-        thumb = _thumb_path(safe)
+        try:
+            src_st = os.stat(shared_path)
+        except OSError:
+            self._send(404, "Not Found")
+            return
+
+        thumb = _thumb_path(safe, src_st)
+        src_ctype = mimetypes.guess_type(safe)[0] or ""
+
+        if not os.path.isfile(thumb) and _HAS_PIL and src_ctype.startswith("image/"):
+            _, key = _thumb_key(safe, src_st)
+            with _THUMB_FAILED_LOCK:
+                failed = key in _THUMB_FAILED
+            if not failed:
+                ev = _generate_thumbnail_async(shared_path, safe, st=src_st)
+                if ev is not None:
+                    ev.wait(timeout=0.5)
 
         if os.path.isfile(thumb):
             full = thumb
@@ -2236,27 +2352,28 @@ class Handler(BaseHTTPRequestHandler):
             cache_control = "public, max-age=86400"
             size = os.path.getsize(full)
             mtime = int(os.path.getmtime(full))
-            etag = f'W/"{mtime}-{size}"'
+            etag = f'W/"{src_st.st_mtime_ns}-{src_st.st_size}-{size}"'
 
         else:
-            src_ctype = mimetypes.guess_type(safe)[0] or ""
-
             if _HAS_PIL and src_ctype.startswith("image/"):
-                _generate_thumbnail_async(shared_path, safe)
-
-                self.send_response(302)
-                self.send_header("Location", _THUMB_PLACEHOLDER_PATH)
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
+                _, key = _thumb_key(safe, src_st)
+                with _THUMB_FAILED_LOCK:
+                    failed = key in _THUMB_FAILED
+                if not failed:
+                    self._send(
+                        200,
+                        _THUMB_PLACEHOLDER_SVG,
+                        "image/svg+xml; charset=utf-8",
+                        extra={"X-Thumb-Pending": "1"},
+                    )
+                    return
 
             full = shared_path
             ctype = src_ctype or "application/octet-stream"
             cache_control = "no-cache"
-            size = os.path.getsize(full)
-            mtime = int(os.path.getmtime(full))
-            etag = f'W/"{mtime}-{size}"'
+            size = src_st.st_size
+            mtime = int(src_st.st_mtime)
+            etag = f'W/"{src_st.st_mtime_ns}-{size}"'
 
         if self.headers.get("If-None-Match") == etag:
             self.send_response(304)
@@ -2297,7 +2414,9 @@ class Handler(BaseHTTPRequestHandler):
         if template is None:
             self._send(500, "web/qr.html 未找到")
             return
-        html = template.replace("{{QR_SVG}}", svg).replace("{{URL}}", url)
+        html = (template
+                .replace("{{QR_SVG}}", svg)
+                .replace("{{URL}}", _html.escape(url)))
         self._send(200, html, "text/html; charset=utf-8")
 
     def _serve_download_page(self, qs):
@@ -2332,18 +2451,22 @@ class Handler(BaseHTTPRequestHandler):
 
         head_block = None
         if _is_image_file(name):
-            thumb_path = _thumb_path(name)
+            thumb_path = _thumb_path(name, st)
             if not os.path.isfile(thumb_path) and _HAS_PIL:
+                _, key = _thumb_key(name, st)
                 with _THUMB_FAILED_LOCK:
-                    failed = name in _THUMB_FAILED
+                    failed = key in _THUMB_FAILED
                 if not failed:
                     try:
-                        _generate_thumbnail_sync(full, name)
+                        _generate_thumbnail_sync(full, name, st=st)
                     except Exception:
                         pass
 
             if os.path.isfile(thumb_path):
-                thumb_url = "/thumb/" + urllib.parse.quote(name)
+                thumb_url = (
+                    "/thumb/" + urllib.parse.quote(name)
+                    + f"?v={int(mtime)}-{size}"
+                )
                 head_block = (
                     '<img class="thumb" id="thumbImg" src="'
                     + thumb_url + '" alt="">'
@@ -2378,7 +2501,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._json({"error": "bad size"}, 400)
             return
-        if not name or size <= 0:
+        if not name or size < 0:
             self._json({"error": "bad params"}, 400)
             return
 
@@ -2418,7 +2541,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._send(400, "Bad params")
             return
-        if not name or size <= 0 or offset < 0 or offset > size:
+        if not name or size < 0 or offset < 0 or offset > size:
             self._send(400, "Bad params")
             return
 
@@ -2542,7 +2665,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError):
             size = 0
 
-        if not name or size <= 0:
+        if not name or size < 0:
             self._json({"error": "bad params"}, 400)
             return
 
@@ -2556,52 +2679,7 @@ class Handler(BaseHTTPRequestHandler):
         push_log(f"✗ {self._me_name()} 取消上传 {name}")
         self._json({"ok": True, "name": name, "size": size})
 
-    def _handle_zip(self):
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            self._json({"error": "bad length"}, 400)
-            return
-        if length <= 0 or length > 1024 * 1024:
-            self._json({"error": "bad length"}, 400)
-            return
-
-        try:
-            body = self.rfile.read(length)
-            data = json.loads(body.decode("utf-8"))
-        except Exception:
-            self._json({"error": "bad json"}, 400)
-            return
-
-        names = data.get("names") if isinstance(data, dict) else None
-        if not isinstance(names, list) or not names:
-            self._json({"error": "no files"}, 400)
-            return
-        if len(names) > 200:
-            self._json({"error": "too many files (max 200)"}, 400)
-            return
-
-        me = self._me()
-        meta = _load_meta()
-
-        safe_names = []
-        seen = set()
-        for n in names:
-            safe = os.path.basename(str(n).strip())
-            if not safe or safe in seen:
-                continue
-            seen.add(safe)
-            full = os.path.join(SHARED_DIR, safe)
-            if not os.path.isfile(full):
-                continue
-            if not can_access(safe, me, meta):
-                continue
-            safe_names.append(safe)
-
-        if not safe_names:
-            self._json({"error": "no accessible files"}, 403)
-            return
-
+    def _stream_zip_files(self, safe_names):
         fd, tmp_path = tempfile.mkstemp(suffix=".zip", prefix="lanshare-")
         os.close(fd)
 
@@ -2652,6 +2730,86 @@ class Handler(BaseHTTPRequestHandler):
                 os.remove(tmp_path)
             except OSError:
                 pass
+
+    def _handle_zip_download(self, qs):
+        token = (qs.get("ticket") or [""])[0].strip()
+        if not token:
+            self._send(400, "缺少下载票据")
+            return
+        me = self._me()
+        names = _consume_zip_ticket(token, me)
+        if not names:
+            self._send(403, "下载链接已失效，请重新打包")
+            return
+
+        meta = _load_meta()
+        safe_names = []
+        for n in names:
+            full = os.path.join(SHARED_DIR, n)
+            if os.path.isfile(full) and can_access(n, me, meta):
+                safe_names.append(n)
+        if not safe_names:
+            self._send(404, "没有可下载的文件")
+            return
+
+        self._stream_zip_files(safe_names)
+
+    def _handle_zip(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._json({"error": "bad length"}, 400)
+            return
+        if length <= 0 or length > 1024 * 1024:
+            self._json({"error": "bad length"}, 400)
+            return
+
+        try:
+            body = self.rfile.read(length)
+            data = json.loads(body.decode("utf-8"))
+        except Exception:
+            self._json({"error": "bad json"}, 400)
+            return
+
+        names = data.get("names") if isinstance(data, dict) else None
+        if not isinstance(names, list) or not names:
+            self._json({"error": "no files"}, 400)
+            return
+        if len(names) > 200:
+            self._json({"error": "too many files (max 200)"}, 400)
+            return
+
+        me = self._me()
+        meta = _load_meta()
+
+        safe_names = []
+        seen = set()
+        for n in names:
+            safe = os.path.basename(str(n).strip())
+            if not safe or safe in seen:
+                continue
+            seen.add(safe)
+            full = os.path.join(SHARED_DIR, safe)
+            if not os.path.isfile(full):
+                continue
+            if not can_access(safe, me, meta):
+                continue
+            safe_names.append(safe)
+
+        if not safe_names:
+            self._json({"error": "no accessible files"}, 403)
+            return
+
+        if data.get("mode") == "ticket":
+            token = _create_zip_ticket(me, safe_names)
+            self._json({
+                "ok": True,
+                "count": len(safe_names),
+                "url": "/api/zip?ticket=" + urllib.parse.quote(token),
+            })
+            return
+
+        self._stream_zip_files(safe_names)
 
     def _handle_permission(self):
         try:
@@ -2759,27 +2917,27 @@ def get_lan_ips():
 # =====================================================================
 
 # ---------- 配色（与 web/style.css 保持一致） ----------
-C_BG          = "#f5f7fb"
-C_BG_SUB      = "#eef1f7"
+C_BG          = "#f6f5f2"
+C_BG_SUB      = "#efede8"
 C_CARD        = "#ffffff"
-C_CARD_HOVER  = "#fafbff"
-C_TEXT        = "#0f172a"
-C_TEXT_2      = "#334155"
-C_DIM         = "#64748b"
-C_DIM_2       = "#94a3b8"
-C_BORDER      = "#e6e9f0"
-C_BORDER_2    = "#d8dde7"
+C_CARD_HOVER  = "#faf9f6"
+C_TEXT        = "#18181b"
+C_TEXT_2      = "#3f3f46"
+C_DIM         = "#71717a"
+C_DIM_2       = "#a1a1aa"
+C_BORDER      = "#e5e3dc"
+C_BORDER_2    = "#d6d3cb"
 
-C_ACCENT      = "#4f6bff"
-C_ACCENT_2    = "#6f86ff"
-C_ACCENT_HOV  = "#3d55e8"
-C_ACCENT_SOFT = "#eef1ff"
+C_ACCENT      = "#18181b"
+C_ACCENT_2    = "#3f3f46"
+C_ACCENT_HOV  = "#2e2e33"
+C_ACCENT_SOFT = "#efede8"
 
-C_SUCCESS     = "#10b981"
-C_SUCCESS_SOFT= "#e6faf2"
-C_WARN        = "#f59e0b"
-C_WARN_SOFT   = "#fdf5e6"
-C_DANGER      = "#ef4444"
+C_SUCCESS     = "#15803d"
+C_SUCCESS_SOFT= "#e7f5ec"
+C_WARN        = "#b45309"
+C_WARN_SOFT   = "#fef3e2"
+C_DANGER      = "#dc2626"
 C_DANGER_SOFT = "#fdecec"
 
 
@@ -2856,7 +3014,7 @@ class Card(tk.Frame):
     """
 
     def __init__(self, parent, padding=(18, 16, 18, 16),
-                 radius=14, bg=C_BG, card_bg=C_CARD,
+                 radius=12, bg=C_BG, card_bg=C_CARD,
                  border=C_BORDER, **kwargs):
         super().__init__(parent, bg=bg, **kwargs)
         self._bg = bg
@@ -3033,10 +3191,11 @@ class ModernProgressBar(tk.Canvas):
 class _Badge(tk.Canvas):
     """小圆角数字徽章。"""
 
-    def __init__(self, parent, bg=C_CARD, fill=C_ACCENT_SOFT,
-                 fg=C_ACCENT, font=None, padx=8, radius=10):
+    def __init__(self, parent, bg=C_CARD, fill=C_BG_SUB,
+                 fg=C_TEXT_2, border=C_BORDER, font=None, padx=7, radius=6):
         self._fill = fill
         self._fg = fg
+        self._border = border
         self._text = ""
         self._font = font or ("TkDefaultFont", 9, "bold")
         self._padx = padx
@@ -3067,7 +3226,8 @@ class _Badge(tk.Canvas):
             return
         self.delete("all")
         r = min(self._radius, h // 2)
-        draw_round_rect(self, 0, 0, w, h, r, fill=self._fill, outline="")
+        draw_round_rect(self, 0.5, 0.5, w - 0.5, h - 0.5, r,
+                        fill=self._fill, outline=self._border, width=1)
         self.create_text(w / 2, h / 2, text=self._text,
                          fill=self._fg, font=self._font)
 
@@ -3231,21 +3391,21 @@ class App:
         left_box = tk.Frame(header, bg=C_BG)
         left_box.pack(side="left", fill="y")
 
-        logo = tk.Canvas(left_box, width=46, height=46, bg=C_BG,
+        logo = tk.Canvas(left_box, width=42, height=42, bg=C_BG,
                           highlightthickness=0, bd=0)
         logo.pack(side="left", padx=(0, 12))
         self._draw_logo(logo)
 
         title_box = tk.Frame(left_box, bg=C_BG)
-        title_box.pack(side="left", fill="y", pady=(2, 0))
+        title_box.pack(side="left", fill="y", pady=(1, 0))
 
         tk.Label(title_box, text="局域网互传", bg=C_BG, fg=C_TEXT,
-                 font=(F_UI, 17, "bold"), anchor="w").pack(anchor="w")
+                 font=(F_UI, 16, "bold"), anchor="w").pack(anchor="w")
 
         self.status_lbl = tk.Label(
             title_box, text="● 运行中", bg=C_BG, fg=C_SUCCESS,
-            font=(F_UI, 10), anchor="w")
-        self.status_lbl.pack(anchor="w", pady=(2, 0))
+            font=(F_UI, 9), anchor="w")
+        self.status_lbl.pack(anchor="w", pady=(1, 0))
 
         # 右侧：共享目录 + 按钮
         right_box = tk.Frame(header, bg=C_BG)
@@ -3262,8 +3422,8 @@ class App:
         self.btn_open = RoundButton(
             right_box, text="打开文件夹", command=self._open_folder,
             bg=C_BG, fill=C_CARD, fg=C_TEXT_2,
-            hover_fill=C_ACCENT_SOFT, hover_fg=C_ACCENT,
-            border=C_BORDER_2, radius=8, padx=14, pady=7,
+            hover_fill=C_BG_SUB, hover_fg=C_TEXT,
+            border=C_BORDER_2, radius=7, padx=14, pady=7,
             font=(F_UI, 10),
         )
         self.btn_open.pack(side="right", padx=(0, 8))
@@ -3273,7 +3433,7 @@ class App:
             command=self._choose_folder,
             bg=C_BG, fill=C_ACCENT, fg="#ffffff",
             hover_fill=C_ACCENT_HOV,
-            radius=8, padx=14, pady=7,
+            radius=7, padx=14, pady=7,
             font=(F_UI, 10),
         )
         self.btn_change.pack(side="right")
@@ -3302,18 +3462,20 @@ class App:
         self._build_right_column(right)
 
     # ------------------------------------------------------------------
-    #  Logo（闪电图标）
+    #  Logo（双向传输箭头，与前端一致）
     # ------------------------------------------------------------------
 
     def _draw_logo(self, canvas):
         c = canvas
-        draw_round_rect(c, 1, 1, 45, 45, 13,
+        draw_round_rect(c, 1, 1, 41, 41, 10,
                         fill=C_ACCENT, outline="")
-        draw_round_rect(c, 2, 2, 44, 20, 12,
-                        fill="#6f86ff", outline="")
-        c.create_polygon(
-            24, 8, 16, 24, 22, 24, 20, 38, 30, 22, 23, 22, 27, 8,
-            fill="#ffffff", outline="")
+        kw = dict(fill="#ffffff", width=2.2, capstyle="round", joinstyle="round")
+        # 左侧向上箭头
+        c.create_line(15, 29, 15, 13, **kw)
+        c.create_line(10, 18, 15, 13, 20, 18, **kw)
+        # 右侧向下箭头
+        c.create_line(27, 13, 27, 29, **kw)
+        c.create_line(22, 24, 27, 29, 32, 24, **kw)
 
     # ------------------------------------------------------------------
     #  左栏：二维码卡片
@@ -3324,31 +3486,32 @@ class App:
 
         # ---- 二维码卡片 ----
         qr_card = Card(parent, padding=(18, 16, 18, 18),
-                       bg=C_BG, card_bg=C_CARD, radius=14)
+                       bg=C_BG, card_bg=C_CARD, radius=12)
         qr_card.pack(fill="x")
 
         tk.Label(qr_card.body, text="扫码连接", bg=C_CARD, fg=C_TEXT,
-                 font=(F_UI, 13, "bold"), anchor="w").pack(fill="x")
+                 font=(F_UI, 12, "bold"), anchor="w").pack(fill="x")
         tk.Label(qr_card.body, text="用手机扫码即可访问",
                  bg=C_CARD, fg=C_DIM, font=(F_UI, 9),
                  anchor="w").pack(fill="x", pady=(2, 12))
 
-        # QR Canvas —— 用白色卡片包裹
-        qr_wrap = tk.Frame(qr_card.body, bg=C_CARD)
-        qr_wrap.pack(fill="x")
+        # QR Canvas —— 带细边框的白色容器
+        qr_wrap = tk.Frame(qr_card.body, bg=C_BORDER, padx=1, pady=1)
+        qr_wrap.pack(anchor="center")
 
         self.qr_canvas = tk.Canvas(
             qr_wrap, width=240, height=240, bg="#ffffff",
             highlightthickness=0, bd=0)
         self.qr_canvas.pack(anchor="center")
 
-        # 合并后的地址 Label
+        # 地址栏（与前端 qr-modal-url 一致）
         self.qr_url_label = tk.Label(
             qr_card.body, text="正在获取 IP…",
-            bg=C_CARD, fg=C_DIM, font=(F_UI, 10),
-            cursor="hand2", justify="center"
+            bg=C_BG_SUB, fg=C_DIM, font=(F_UI, 10),
+            cursor="hand2", justify="center",
+            padx=10, pady=6,
         )
-        self.qr_url_label.pack(pady=(12, 0))
+        self.qr_url_label.pack(fill="x", pady=(12, 0))
         self.qr_url_label.bind("<Button-1>", self._on_url_clicked)
         self.qr_url_label.bind("<Enter>", lambda e: self._on_url_hover(True))
         self.qr_url_label.bind("<Leave>", lambda e: self._on_url_hover(False))
@@ -3362,14 +3525,14 @@ class App:
 
         # ---- 在线设备 ----
         dev_card = Card(parent, padding=(18, 16, 18, 16),
-                        bg=C_BG, card_bg=C_CARD, radius=14)
+                        bg=C_BG, card_bg=C_CARD, radius=12)
         dev_card.grid(row=0, column=0, sticky="ew", pady=(0, 14))
 
         head1 = tk.Frame(dev_card.body, bg=C_CARD)
         head1.pack(fill="x")
 
         tk.Label(head1, text="在线设备", bg=C_CARD, fg=C_TEXT,
-                 font=(F_UI, 13, "bold")).pack(side="left")
+                 font=(F_UI, 12, "bold")).pack(side="left")
 
         self.dev_count = _Badge(head1, bg=C_CARD,
                                  font=(F_UI, 9, "bold"))
@@ -3385,14 +3548,14 @@ class App:
 
         # ---- 正在传输 ----
         tr_card = Card(parent, padding=(18, 16, 18, 16),
-                       bg=C_BG, card_bg=C_CARD, radius=14)
+                       bg=C_BG, card_bg=C_CARD, radius=12)
         tr_card.grid(row=1, column=0, sticky="ew", pady=(0, 14))
 
         head2 = tk.Frame(tr_card.body, bg=C_CARD)
         head2.pack(fill="x")
 
         tk.Label(head2, text="正在传输", bg=C_CARD, fg=C_TEXT,
-                 font=(F_UI, 13, "bold")).pack(side="left")
+                 font=(F_UI, 12, "bold")).pack(side="left")
 
         self._clear_done_btn = tk.Label(
             head2, text="清除已完成", bg=C_CARD, fg=C_DIM_2,
@@ -3415,14 +3578,14 @@ class App:
 
         # ---- 活动日志 ----
         log_card = Card(parent, padding=(18, 16, 18, 16),
-                        bg=C_BG, card_bg=C_CARD, radius=14)
+                        bg=C_BG, card_bg=C_CARD, radius=12)
         log_card.grid(row=2, column=0, sticky="nsew")
 
         head3 = tk.Frame(log_card.body, bg=C_CARD)
         head3.pack(fill="x")
 
         tk.Label(head3, text="活动日志", bg=C_CARD, fg=C_TEXT,
-                 font=(F_UI, 13, "bold")).pack(side="left")
+                 font=(F_UI, 12, "bold")).pack(side="left")
 
         self._clear_log_btn = tk.Label(
             head3, text="清空", bg=C_CARD, fg=C_DIM_2,
@@ -3641,7 +3804,7 @@ class App:
         
         # 更新文字，取消 wraplength 避免换行
         self.qr_url_label.configure(
-            text=url, fg=C_ACCENT, 
+            text=url, fg=C_TEXT_2, bg=C_BG_SUB,
             font=(self.FONT_MONO, 10)
         )
 
@@ -3649,9 +3812,9 @@ class App:
         if not self._current_url:
             return
         if hovering:
-            self.qr_url_label.configure(fg=C_ACCENT_HOV)
+            self.qr_url_label.configure(fg=C_TEXT, bg=C_BORDER)
         else:
-            self.qr_url_label.configure(fg=C_ACCENT)
+            self.qr_url_label.configure(fg=C_TEXT_2, bg=C_BG_SUB)
 
     def _on_url_clicked(self, e):
         if not self._current_url:

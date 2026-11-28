@@ -7,13 +7,15 @@
 <title>下载 · {{FILENAME}}</title>
 <style>
 :root{
-  --bg:#f5f7fb;--card:#fff;--text:#0f172a;--dim:#64748b;
-  --accent:#4f6bff;--accent-hover:#3d55e8;--border:#e6e9f0;
+  --bg:#f6f5f2;--card:#ffffff;--text:#18181b;--dim:#71717a;
+  --accent:#18181b;--accent-fg:#ffffff;--accent-hover:#323238;
+  --bg-sub:#efede8;--border:#e5e3dc;
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --bg:#0a0d14;--card:#12161f;--text:#e8ecf3;--dim:#8a93a5;
-    --accent:#6f86ff;--accent-hover:#8ea0ff;--border:#1e2532;
+    --bg:#111110;--card:#181817;--text:#f3f2ee;--dim:#9b9a94;
+    --accent:#f3f2ee;--accent-fg:#141413;--accent-hover:#dcdad2;
+    --bg-sub:#222220;--border:#292926;
   }
 }
 *{box-sizing:border-box;}
@@ -27,23 +29,23 @@ body{
   -webkit-font-smoothing:antialiased;
 }
 .card{
-  background:var(--card);border-radius:18px;
-  padding:34px 28px;max-width:460px;width:100%;
-  box-shadow:0 4px 24px rgba(0,0,0,.08);
+  background:var(--card);border-radius:12px;border:1px solid var(--border);
+  padding:32px 26px;max-width:440px;width:100%;
+  box-shadow:0 1px 2px rgba(0,0,0,.04);
   text-align:center;
 }
 .head{display:flex;justify-content:center;margin-bottom:18px;}
 .icon{
-  width:64px;height:64px;
-  border-radius:16px;background:rgba(79,107,255,.1);
-  color:var(--accent);display:grid;place-items:center;
+  width:56px;height:56px;
+  border-radius:10px;background:var(--bg-sub);border:1px solid var(--border);
+  color:var(--text);display:grid;place-items:center;
 }
-.icon svg{width:30px;height:30px;}
+.icon svg{width:26px;height:26px;}
 .thumb{
-  width:160px;height:160px;
-  border-radius:14px;object-fit:cover;
-  background:var(--bg);display:block;
-  box-shadow:0 2px 12px rgba(0,0,0,.08);
+  width:152px;height:152px;
+  border-radius:10px;object-fit:cover;
+  background:var(--bg-sub);display:block;
+  border:1px solid var(--border);
 }
 h1{
   font-size:18px;margin:0 0 10px;font-weight:700;
@@ -63,14 +65,14 @@ h1{
 }
 .btn{
   display:inline-flex;align-items:center;justify-content:center;
-  gap:8px;padding:11px 26px;border-radius:10px;
-  background:var(--accent);color:#fff;
+  gap:8px;padding:10px 24px;border-radius:8px;
+  background:var(--accent);color:var(--accent-fg);
   font-size:14px;font-weight:600;font-family:inherit;
   text-decoration:none;cursor:pointer;border:none;
-  transition:background .15s,transform .12s;
+  transition:background .15s;
 }
 .btn:hover{background:var(--accent-hover);}
-.btn:active{transform:scale(.97);}
+.btn:active{opacity:.9;}
 .btn svg{width:16px;height:16px;flex:0 0 auto;}
 .btn-secondary{
   background:transparent;color:var(--dim);

@@ -139,15 +139,15 @@ function toast(msg){
   const el = document.createElement('div');
   el.textContent = msg;
   el.style.cssText =
-    'position:fixed;bottom:28px;left:50%;transform:translateX(-50%);' +
-    'background:#111827;color:#fff;padding:10px 22px;border-radius:10px;' +
-    'font-size:13.5px;font-weight:500;z-index:999;' +
-    'box-shadow:0 10px 30px rgba(0,0,0,.25);';
+    'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);' +
+    'background:var(--accent);color:var(--accent-fg);padding:9px 18px;border-radius:8px;' +
+    'font-size:13px;font-weight:500;z-index:999;' +
+    'box-shadow:0 4px 16px rgba(0,0,0,.18);';
   document.body.appendChild(el);
   setTimeout(() => {
-    el.style.transition = 'opacity .25s';
+    el.style.transition = 'opacity .2s';
     el.style.opacity = '0';
-    setTimeout(() => el.remove(), 250);
+    setTimeout(() => el.remove(), 200);
   }, 1800);
 }
 
@@ -455,7 +455,7 @@ function restoreQueue(){
   if(!data || !data.items.length) return;
   let maxId = uid;
   for(const it of data.items){
-    if(!it || !it.name || !it.size) continue;
+    if(!it || !it.name || typeof it.size !== 'number' || it.size < 0) continue;
     if(it.status === 'done') continue;
     if(it.id > maxId) maxId = it.id;
     queue.push({
@@ -1106,7 +1106,7 @@ function notifyServerCancel(item){
   if(!item || item.status === 'done') return;
   const name = item.fileName;
   const size = item.fileSize;
-  if(!name || !size) return;
+  if(!name || typeof size !== 'number' || size < 0) return;
   try{
     fetch('/upload/cancel', {
       method: 'POST',
@@ -1600,7 +1600,7 @@ async function downloadSelectedAsZip(){
     const res = await fetch('/api/zip', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ names }),
+      body: JSON.stringify({ names, mode: 'ticket' }),
     });
 
     if(!res.ok){
@@ -1613,25 +1613,20 @@ async function downloadSelectedAsZip(){
       return;
     }
 
-    const blob = await res.blob();
-
-    let filename = 'lanshare.zip';
-    const cd = res.headers.get('Content-Disposition') || '';
-    const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
-    if(m){
-      try{ filename = decodeURIComponent(m[1]); }catch(e){}
+    const data = await res.json();
+    if(!data || !data.url){
+      toast('打包失败：未返回下载地址');
+      return;
     }
 
-    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
+    a.href = data.url;
+    a.style.display = 'none';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
 
-    toast('已开始下载 ' + names.length + ' 个文件');
+    toast('已开始下载 ' + (data.count || names.length) + ' 个文件');
     exitFileSelectMode();
   }catch(e){
     toast('打包失败：' + (e.message || '未知错误'));
@@ -1725,7 +1720,8 @@ async function refreshFiles(force){
    缩略图延迟重试（应对"生成中"的占位图）
    ========================================================= */
 
-const THUMB_PENDING_MARK  = 'thumb-pending';
+const THUMB_PENDING_W     = 243;
+const THUMB_PENDING_H     = 241;
 const THUMB_RETRY_DELAY   = 800;
 const THUMB_MAX_RETRY     = 15;
 
@@ -1767,15 +1763,16 @@ function buildFileIcon(f){
     img.alt = '';
 
     const thumbUrl = '/thumb/' + encodeURIComponent(f.name)
-                   + '?v=' + (f.mtime || 0);
+                   + '?v=' + (f.mtime || 0) + '-' + (f.size || 0);
     img._thumbBaseSrc = thumbUrl;
     img._thumbReady = false;
     img._thumbRetryCount = 0;
     img.src = thumbUrl;
 
     img.onload = () => {
-      const cur = img.currentSrc || img.src || '';
-      if(cur.indexOf(THUMB_PENDING_MARK) >= 0){
+      const isPending = (img.naturalWidth === THUMB_PENDING_W &&
+                         img.naturalHeight === THUMB_PENDING_H);
+      if(isPending){
         img._thumbReady = false;
         _scheduleThumbRetry(img);
       } else {
@@ -3163,6 +3160,10 @@ function openPermModal(file){
     const act = e.target.dataset ? e.target.dataset.act : null;
     if(act === 'cancel') document.body.removeChild(mask);
     else if(act === 'save'){
+      if(!publicMode && selectedSet.size === 0){
+        toast('请至少选择一台设备');
+        return;
+      }
       const finalTo = publicMode ? [] : Array.from(selectedSet);
       document.body.removeChild(mask);
       savePermission(file, finalTo);
@@ -3267,8 +3268,24 @@ function isFileDrag(e){
   return false;
 }
 
+let _dragDepth = 0;
+function _setDragHighlight(on){
+  const dz = $('dropzone');
+  if(dz) dz.classList.toggle('drag-over', !!on);
+}
+
 window.addEventListener('dragenter', e => {
-  if(isFileDrag(e)) e.preventDefault();
+  if(isFileDrag(e)){
+    e.preventDefault();
+    _dragDepth++;
+    _setDragHighlight(true);
+  }
+}, false);
+window.addEventListener('dragleave', e => {
+  if(_dragDepth > 0){
+    _dragDepth--;
+    if(_dragDepth === 0) _setDragHighlight(false);
+  }
 }, false);
 window.addEventListener('dragover', e => {
   if(isFileDrag(e)){
@@ -3277,6 +3294,8 @@ window.addEventListener('dragover', e => {
   }
 }, false);
 window.addEventListener('drop', e => {
+  _dragDepth = 0;
+  _setDragHighlight(false);
   if(!isFileDrag(e)) return;
   e.preventDefault();
   const dt = e.dataTransfer;
@@ -3324,5 +3343,11 @@ if('requestIdleCallback' in window){
   setTimeout(warmupFileSortMenu, 800);
 }
 
-setInterval(refreshClients, 3000);
-setInterval(refreshFiles, 4000);
+setInterval(() => { if(!document.hidden) refreshClients(); }, 3000);
+setInterval(() => { if(!document.hidden) refreshFiles(); }, 4000);
+document.addEventListener('visibilitychange', () => {
+  if(!document.hidden){
+    refreshClients();
+    refreshFiles();
+  }
+});
