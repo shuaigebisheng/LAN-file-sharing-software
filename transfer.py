@@ -2916,28 +2916,34 @@ def get_lan_ips():
 #  =============  现代化 GUI  =============
 # =====================================================================
 
-# ---------- 配色（与 web/style.css 保持一致） ----------
-C_BG          = "#f6f5f2"
-C_BG_SUB      = "#efede8"
+# ---------- 配色（Apple HIG 语义化浅色面板，与 web/style.css 统一） ----------
+C_BG          = "#ffffff"   # 主内容区画布
+C_TOOLBAR     = "#f6f6f9"   # 顶部统一工具栏
+C_SIDEBAR     = "#f0f0f5"   # 左侧 Finder 风格侧边栏
+C_BG_SUB      = "#ebebf0"   # 控件/内嵌浅填充
+C_WELL        = "#f5f5f8"   # 日志控制台内嵌背景
+C_WELL_HOV    = "#e5e5ec"   # 悬浮态填充
 C_CARD        = "#ffffff"
-C_CARD_HOVER  = "#faf9f6"
-C_TEXT        = "#18181b"
-C_TEXT_2      = "#3f3f46"
-C_DIM         = "#71717a"
-C_DIM_2       = "#a1a1aa"
-C_BORDER      = "#e5e3dc"
-C_BORDER_2    = "#d6d3cb"
+C_CARD_HOVER  = "#f5f5f9"
 
-C_ACCENT      = "#18181b"
-C_ACCENT_2    = "#3f3f46"
-C_ACCENT_HOV  = "#2e2e33"
-C_ACCENT_SOFT = "#efede8"
+C_TEXT        = "#1d1d1f"   # Primary Label (16.7:1)
+C_TEXT_2      = "#48484f"   # Secondary Label (8.9:1)
+C_DIM         = "#5c5c66"   # Tertiary Label (6.6:1 on white, 5.8:1 on sidebar)
+C_DIM_2       = "#686872"   # Muted Label (5.5:1 on white, 4.9:1 on sidebar)
 
-C_SUCCESS     = "#15803d"
-C_SUCCESS_SOFT= "#e7f5ec"
-C_WARN        = "#b45309"
+C_BORDER      = "#dcdce2"   # 细分隔线
+C_BORDER_2    = "#c6c6ce"   # 控件描边
+
+C_ACCENT      = "#0071e3"   # Apple Signal Blue（主操作 & 焦点）
+C_ACCENT_2    = "#0062c4"
+C_ACCENT_HOV  = "#0062c4"
+C_ACCENT_SOFT = "#e5f1fc"
+
+C_SUCCESS     = "#1b7f37"
+C_SUCCESS_SOFT= "#e6f4ea"
+C_WARN        = "#b25000"
 C_WARN_SOFT   = "#fef3e2"
-C_DANGER      = "#dc2626"
+C_DANGER      = "#d70015"
 C_DANGER_SOFT = "#fdecec"
 
 
@@ -3233,74 +3239,77 @@ class _Badge(tk.Canvas):
 
 
 class _DeviceRow(tk.Frame):
-    """在线设备一行。"""
+    """在线设备一行（侧边栏样式）。"""
 
-    def __init__(self, parent, name, ip, is_self=False, font=None):
-        super().__init__(parent, bg=C_CARD)
-        dot = tk.Label(self, text="●", bg=C_CARD,
-                        fg=C_SUCCESS, font=(font, 9) if font else ("TkDefaultFont", 9))
+    def __init__(self, parent, name, ip, is_self=False, font=None,
+                 mono_font=None, bg=C_SIDEBAR):
+        super().__init__(parent, bg=bg)
+        f_ui = font or "TkDefaultFont"
+        f_mono = mono_font or "TkFixedFont"
+
+        dot = tk.Label(self, text="●", bg=bg, fg=C_SUCCESS, font=(f_ui, 10))
         dot.pack(side="left", padx=(0, 8))
 
         text = name + ("（本机）" if is_self else "")
-        name_lbl = tk.Label(self, text=text, bg=C_CARD, fg=C_TEXT_2,
-                             font=(font or "TkDefaultFont", 10, "bold"),
+        name_lbl = tk.Label(self, text=text, bg=bg, fg=C_TEXT,
+                             font=(f_ui, 10, "bold" if is_self else "normal"),
                              anchor="w")
         name_lbl.pack(side="left")
 
         if ip:
-            ip_lbl = tk.Label(self, text=ip, bg=C_CARD, fg=C_DIM_2,
-                                font=(font or "TkDefaultFont", 9),
-                                anchor="e")
+            ip_lbl = tk.Label(self, text=ip, bg=bg, fg=C_DIM,
+                                font=(f_mono, 9), anchor="e")
             ip_lbl.pack(side="right")
 
 
 class _TransferRow(tk.Frame):
-    """正在传输的一行。"""
+    """正在传输的一行（主内容区）。"""
 
     def __init__(self, parent, font=None, mono_font=None):
-        super().__init__(parent, bg=C_CARD)
+        super().__init__(parent, bg=C_BG)
         self._font = font or "TkDefaultFont"
         self._mono = mono_font or "TkFixedFont"
 
-        # 顶行：箭头 + 文件名 + 关闭
-        top = tk.Frame(self, bg=C_CARD)
+        # 顶行：方向箭头 + 文件名 + 移除
+        top = tk.Frame(self, bg=C_BG)
         top.pack(fill="x")
 
-        self.arrow = tk.Label(top, text="⬆", bg=C_CARD, fg=C_ACCENT,
-                               font=(self._font, 11, "bold"))
-        self.arrow.pack(side="left", padx=(0, 6))
+        self.arrow = tk.Label(top, text="↑", bg=C_ACCENT_SOFT, fg=C_ACCENT,
+                               font=(self._font, 10, "bold"),
+                               width=2, padx=2, pady=1)
+        self.arrow.pack(side="left", padx=(0, 8))
 
-        self.name_lbl = tk.Label(top, text="", bg=C_CARD, fg=C_TEXT,
-                                  font=(self._font, 10), anchor="w",
+        self.name_lbl = tk.Label(top, text="", bg=C_BG, fg=C_TEXT,
+                                  font=(self._font, 10, "bold"), anchor="w",
                                   justify="left")
         self.name_lbl.pack(side="left", fill="x", expand=True)
 
-        self.close_btn = tk.Label(top, text="✕", bg=C_CARD, fg=C_DIM_2,
+        self.close_btn = tk.Label(top, text="✕", bg=C_BG, fg=C_DIM,
                                    font=(self._font, 10), cursor="hand2",
-                                   padx=4)
+                                   padx=6, pady=2)
         self.close_btn.pack(side="right")
         self.close_btn.bind("<Enter>",
                              lambda e: self.close_btn.configure(fg=C_DANGER))
         self.close_btn.bind("<Leave>",
-                             lambda e: self.close_btn.configure(fg=C_DIM_2))
+                             lambda e: self.close_btn.configure(fg=C_DIM))
 
         # 进度条
-        self.bar = ModernProgressBar(self, height=6, bg=C_CARD)
-        self.bar.pack(fill="x", pady=(6, 4))
+        self.bar = ModernProgressBar(self, height=6, bg=C_BG, track=C_BG_SUB)
+        self.bar.pack(fill="x", pady=(7, 5))
 
         # 底行：状态
-        self.status_lbl = tk.Label(self, text="", bg=C_CARD, fg=C_DIM,
-                                    font=(self._mono, 9), anchor="w")
+        self.status_lbl = tk.Label(self, text="", bg=C_BG, fg=C_DIM,
+                                    font=(self._mono, 10), anchor="w")
         self.status_lbl.pack(fill="x")
 
     def set_close_handler(self, fn):
         self.close_btn.bind("<Button-1>", lambda e: fn())
 
     def update(self, t, fmt_bytes_fn, fmt_speed_fn):
-        arrow = "⬆" if t["dir"] == "up" else "⬇"
+        arrow = "↑" if t["dir"] == "up" else "↓"
         name = t["name"]
-        if len(name) > 40:
-            name = name[:18] + "…" + name[-19:]
+        if len(name) > 46:
+            name = name[:21] + "…" + name[-22:]
         if self.name_lbl.cget("text") != name:
             self.name_lbl.configure(text=name)
         if self.arrow.cget("text") != arrow:
@@ -3310,16 +3319,16 @@ class _TransferRow(tk.Frame):
         self.bar.set(pct)
 
         if t.get("paused"):
-            status = f"⏸ 已暂停 · {fmt_bytes_fn(t['received'])} / {fmt_bytes_fn(t['size'])}"
+            status = f"已暂停 · {fmt_bytes_fn(t['received'])} / {fmt_bytes_fn(t['size'])}"
             color = C_WARN
             bar_color = C_WARN
         elif t["done"]:
             if t["ok"]:
-                status = f"✓ 完成 · {fmt_bytes_fn(t['size'])}"
+                status = f"已完成 · {fmt_bytes_fn(t['size'])}"
                 color = C_SUCCESS
                 bar_color = C_SUCCESS
             else:
-                status = f"✗ 失败 · {t.get('error') or ''}"
+                status = f"传输失败 · {t.get('error') or ''}"
                 color = C_DANGER
                 bar_color = C_DANGER
         else:
@@ -3365,101 +3374,114 @@ class App:
         self.FONT_MONO = _pick_mono_font(root)
 
         root.title("局域网互传")
-        root.geometry("1060x760")
-        root.minsize(900, 620)
+        root.geometry("1080x760")
+        root.minsize(920, 620)
         root.configure(bg=C_BG)
 
         self._build_ui()
+        self._bind_shortcuts()
         self._start_server()
+        self.status_lbl.configure(text=f"● 运行中 · 端口 {self.port}")
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         threading.Thread(target=self._ip_watcher, daemon=True).start()
         self._poll()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
 
+    def _bind_shortcuts(self):
+        mod = "Command" if sys.platform == "darwin" else "Control"
+        self.root.bind(f"<{mod}-o>", lambda e: self._open_folder())
+        self.root.bind(f"<{mod}-O>", lambda e: self._choose_folder())
+        self.root.bind(f"<{mod}-l>", lambda e: self._clear_logs())
+
     # ------------------------------------------------------------------
-    #  整体布局
+    #  整体布局（macOS 统一工具栏 + 侧边栏/主内容区双栏分屏）
     # ------------------------------------------------------------------
 
     def _build_ui(self):
         F_UI = self.FONT_UI
 
-        # ---------- 顶部栏 ----------
-        header = tk.Frame(self.root, bg=C_BG)
-        header.pack(fill="x", padx=22, pady=(18, 6))
+        # ---------- 顶部统一工具栏 ----------
+        toolbar = tk.Frame(self.root, bg=C_TOOLBAR)
+        toolbar.pack(fill="x")
 
-        # 左侧：Logo + 标题
-        left_box = tk.Frame(header, bg=C_BG)
+        header = tk.Frame(toolbar, bg=C_TOOLBAR)
+        header.pack(fill="x", padx=20, pady=12)
+
+        # 左侧：应用图标 + 标题 + 运行状态
+        left_box = tk.Frame(header, bg=C_TOOLBAR)
         left_box.pack(side="left", fill="y")
 
-        logo = tk.Canvas(left_box, width=42, height=42, bg=C_BG,
+        logo = tk.Canvas(left_box, width=38, height=38, bg=C_TOOLBAR,
                           highlightthickness=0, bd=0)
         logo.pack(side="left", padx=(0, 12))
         self._draw_logo(logo)
 
-        title_box = tk.Frame(left_box, bg=C_BG)
-        title_box.pack(side="left", fill="y", pady=(1, 0))
+        title_box = tk.Frame(left_box, bg=C_TOOLBAR)
+        title_box.pack(side="left", fill="y")
 
-        tk.Label(title_box, text="局域网互传", bg=C_BG, fg=C_TEXT,
-                 font=(F_UI, 16, "bold"), anchor="w").pack(anchor="w")
+        tk.Label(title_box, text="局域网互传", bg=C_TOOLBAR, fg=C_TEXT,
+                 font=(F_UI, 15, "bold"), anchor="w").pack(anchor="w")
 
         self.status_lbl = tk.Label(
-            title_box, text="● 运行中", bg=C_BG, fg=C_SUCCESS,
-            font=(F_UI, 9), anchor="w")
+            title_box, text="● 正在启动…", bg=C_TOOLBAR, fg=C_SUCCESS,
+            font=(F_UI, 10), anchor="w")
         self.status_lbl.pack(anchor="w", pady=(1, 0))
 
-        # 右侧：共享目录 + 按钮
-        right_box = tk.Frame(header, bg=C_BG)
+        # 右侧：共享目录路径 + 操作按钮
+        right_box = tk.Frame(header, bg=C_TOOLBAR)
         right_box.pack(side="right", fill="y")
-
-        path_box = tk.Frame(right_box, bg=C_BG)
-        path_box.pack(side="left", padx=(0, 12), pady=(2, 0))
-        tk.Label(path_box, text="共享目录", bg=C_BG, fg=C_DIM_2,
-                 font=(F_UI, 9), anchor="e").pack(anchor="e")
-        self.path_lbl = tk.Label(path_box, text="", bg=C_BG, fg=C_TEXT_2,
-                                  font=(F_UI, 10), anchor="e")
-        self.path_lbl.pack(anchor="e")
-
-        self.btn_open = RoundButton(
-            right_box, text="打开文件夹", command=self._open_folder,
-            bg=C_BG, fill=C_CARD, fg=C_TEXT_2,
-            hover_fill=C_BG_SUB, hover_fg=C_TEXT,
-            border=C_BORDER_2, radius=7, padx=14, pady=7,
-            font=(F_UI, 10),
-        )
-        self.btn_open.pack(side="right", padx=(0, 8))
 
         self.btn_change = RoundButton(
             right_box, text="更改目录",
             command=self._choose_folder,
-            bg=C_BG, fill=C_ACCENT, fg="#ffffff",
+            bg=C_TOOLBAR, fill=C_ACCENT, fg="#ffffff",
             hover_fill=C_ACCENT_HOV,
-            radius=7, padx=14, pady=7,
-            font=(F_UI, 10),
+            radius=18, padx=16, pady=7,
+            font=(F_UI, 10, "bold"),
         )
         self.btn_change.pack(side="right")
 
-        # ---------- 分隔线 ----------
-        sep = tk.Frame(self.root, bg=C_BORDER, height=1)
-        sep.pack(fill="x", padx=22, pady=(6, 0))
+        self.btn_open = RoundButton(
+            right_box, text="打开文件夹", command=self._open_folder,
+            bg=C_TOOLBAR, fill=C_CARD, fg=C_TEXT,
+            hover_fill=C_BG_SUB, hover_fg=C_TEXT,
+            border=C_BORDER_2, radius=18, padx=15, pady=7,
+            font=(F_UI, 10),
+        )
+        self.btn_open.pack(side="right", padx=(0, 8))
 
-        # ---------- 主体 ----------
+        path_box = tk.Frame(right_box, bg=C_TOOLBAR)
+        path_box.pack(side="right", padx=(0, 14))
+        tk.Label(path_box, text="共享目录", bg=C_TOOLBAR, fg=C_DIM,
+                 font=(F_UI, 9), anchor="e").pack(anchor="e")
+        self.path_lbl = tk.Label(path_box, text="", bg=C_TOOLBAR, fg=C_TEXT_2,
+                                  font=(self.FONT_MONO, 10), anchor="e")
+        self.path_lbl.pack(anchor="e")
+
+        # 工具栏底部细分隔线
+        tk.Frame(self.root, bg=C_BORDER, height=1).pack(fill="x")
+
+        # ---------- 主体：左侧 Finder 侧边栏 | 1px 分隔线 | 右侧内容区 ----------
         body = tk.Frame(self.root, bg=C_BG)
-        body.pack(fill="both", expand=True, padx=22, pady=18)
+        body.pack(fill="both", expand=True)
 
-        body.columnconfigure(0, weight=0, minsize=300)
-        body.columnconfigure(1, weight=1)
+        body.columnconfigure(0, weight=0, minsize=356)
+        body.columnconfigure(1, weight=0, minsize=1)
+        body.columnconfigure(2, weight=1)
         body.rowconfigure(0, weight=1)
 
-        left = tk.Frame(body, bg=C_BG)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
+        sidebar = tk.Frame(body, bg=C_SIDEBAR)
+        sidebar.grid(row=0, column=0, sticky="nsew")
 
-        right = tk.Frame(body, bg=C_BG)
-        right.grid(row=0, column=1, sticky="nsew")
-        right.columnconfigure(0, weight=1)
-        right.rowconfigure(2, weight=1)
+        tk.Frame(body, bg=C_BORDER, width=1).grid(row=0, column=1, sticky="ns")
 
-        self._build_left_column(left)
-        self._build_right_column(right)
+        content = tk.Frame(body, bg=C_BG)
+        content.grid(row=0, column=2, sticky="nsew")
+        content.columnconfigure(0, weight=1)
+        content.rowconfigure(2, weight=1)
+
+        self._build_left_column(sidebar)
+        self._build_right_column(content)
 
     # ------------------------------------------------------------------
     #  Logo（双向传输箭头，与前端一致）
@@ -3467,155 +3489,173 @@ class App:
 
     def _draw_logo(self, canvas):
         c = canvas
-        draw_round_rect(c, 1, 1, 41, 41, 10,
+        draw_round_rect(c, 1, 1, 37, 37, 10,
                         fill=C_ACCENT, outline="")
         kw = dict(fill="#ffffff", width=2.2, capstyle="round", joinstyle="round")
         # 左侧向上箭头
-        c.create_line(15, 29, 15, 13, **kw)
-        c.create_line(10, 18, 15, 13, 20, 18, **kw)
+        c.create_line(14, 26, 14, 12, **kw)
+        c.create_line(9.5, 16.5, 14, 12, 18.5, 16.5, **kw)
         # 右侧向下箭头
-        c.create_line(27, 13, 27, 29, **kw)
-        c.create_line(22, 24, 27, 29, 32, 24, **kw)
+        c.create_line(24, 12, 24, 26, **kw)
+        c.create_line(19.5, 21.5, 24, 26, 28.5, 21.5, **kw)
 
     # ------------------------------------------------------------------
-    #  左栏：二维码卡片
+    #  左栏（侧边栏）：扫码连接 + 在线设备
     # ------------------------------------------------------------------
 
     def _build_left_column(self, parent):
         F_UI = self.FONT_UI
 
-        # ---- 二维码卡片 ----
-        qr_card = Card(parent, padding=(18, 16, 18, 18),
-                       bg=C_BG, card_bg=C_CARD, radius=12)
-        qr_card.pack(fill="x")
+        # ---- 扫码连接区 ----
+        qr_sec = tk.Frame(parent, bg=C_SIDEBAR)
+        qr_sec.pack(fill="x", padx=20, pady=(20, 16))
 
-        tk.Label(qr_card.body, text="扫码连接", bg=C_CARD, fg=C_TEXT,
+        tk.Label(qr_sec, text="扫码连接", bg=C_SIDEBAR, fg=C_TEXT,
                  font=(F_UI, 12, "bold"), anchor="w").pack(fill="x")
-        tk.Label(qr_card.body, text="用手机扫码即可访问",
-                 bg=C_CARD, fg=C_DIM, font=(F_UI, 9),
-                 anchor="w").pack(fill="x", pady=(2, 12))
+        tk.Label(qr_sec, text="手机扫码即可访问",
+                 bg=C_SIDEBAR, fg=C_DIM, font=(F_UI, 10),
+                 anchor="w").pack(fill="x", pady=(3, 14))
 
-        # QR Canvas —— 带细边框的白色容器
-        qr_wrap = tk.Frame(qr_card.body, bg=C_BORDER, padx=1, pady=1)
-        qr_wrap.pack(anchor="center")
+        # 圆角白色二维码容器
+        qr_card = Card(qr_sec, padding=(12, 12, 12, 12),
+                       bg=C_SIDEBAR, card_bg=C_CARD,
+                       border=C_BORDER, radius=14)
+        qr_card.pack(anchor="center")
 
         self.qr_canvas = tk.Canvas(
-            qr_wrap, width=240, height=240, bg="#ffffff",
+            qr_card.body, width=220, height=220, bg="#ffffff",
             highlightthickness=0, bd=0)
         self.qr_canvas.pack(anchor="center")
 
-        # 地址栏（与前端 qr-modal-url 一致）
+        # 可点击地址栏
         self.qr_url_label = tk.Label(
-            qr_card.body, text="正在获取 IP…",
-            bg=C_BG_SUB, fg=C_DIM, font=(F_UI, 10),
+            qr_sec, text="正在获取局域网地址…",
+            bg=C_CARD, fg=C_DIM, font=(self.FONT_MONO, 9),
             cursor="hand2", justify="center",
-            padx=10, pady=6,
+            padx=10, pady=8,
+            highlightthickness=1, highlightbackground=C_BORDER,
         )
         self.qr_url_label.pack(fill="x", pady=(12, 0))
         self.qr_url_label.bind("<Button-1>", self._on_url_clicked)
         self.qr_url_label.bind("<Enter>", lambda e: self._on_url_hover(True))
         self.qr_url_label.bind("<Leave>", lambda e: self._on_url_hover(False))
 
+        tk.Label(qr_sec, text="点击地址可复制并在浏览器打开",
+                 bg=C_SIDEBAR, fg=C_DIM_2, font=(F_UI, 9),
+                 anchor="center").pack(fill="x", pady=(6, 0))
+
+        # 侧边栏分隔线
+        tk.Frame(parent, bg=C_BORDER, height=1).pack(fill="x", padx=20)
+
+        # ---- 在线设备区（集成在侧边栏，类似 Finder 网络列表） ----
+        dev_sec = tk.Frame(parent, bg=C_SIDEBAR)
+        dev_sec.pack(fill="both", expand=True, padx=20, pady=(16, 18))
+
+        head1 = tk.Frame(dev_sec, bg=C_SIDEBAR)
+        head1.pack(fill="x")
+
+        tk.Label(head1, text="在线设备", bg=C_SIDEBAR, fg=C_TEXT,
+                 font=(F_UI, 12, "bold")).pack(side="left")
+
+        self.dev_count = _Badge(head1, bg=C_SIDEBAR, fill=C_CARD,
+                                 fg=C_TEXT_2, border=C_BORDER,
+                                 font=(F_UI, 9, "bold"), radius=10)
+        self.dev_count.pack(side="right")
+
+        self.devices_frame = tk.Frame(dev_sec, bg=C_SIDEBAR)
+        self.devices_frame.pack(fill="x", pady=(10, 0))
+
+        self._empty_dev_lbl = tk.Label(
+            self.devices_frame, text="等待局域网设备接入…",
+            bg=C_SIDEBAR, fg=C_DIM, font=(F_UI, 10), anchor="w")
+        self._empty_dev_lbl.pack(anchor="w", pady=2)
+
     # ------------------------------------------------------------------
-    #  右栏：在线设备 / 正在传输 / 活动日志
+    #  右栏（主内容区）：正在传输 + 活动日志
     # ------------------------------------------------------------------
 
     def _build_right_column(self, parent):
         F_UI = self.FONT_UI
 
-        # ---- 在线设备 ----
-        dev_card = Card(parent, padding=(18, 16, 18, 16),
-                        bg=C_BG, card_bg=C_CARD, radius=12)
-        dev_card.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-
-        head1 = tk.Frame(dev_card.body, bg=C_CARD)
-        head1.pack(fill="x")
-
-        tk.Label(head1, text="在线设备", bg=C_CARD, fg=C_TEXT,
-                 font=(F_UI, 12, "bold")).pack(side="left")
-
-        self.dev_count = _Badge(head1, bg=C_CARD,
-                                 font=(F_UI, 9, "bold"))
-        self.dev_count.pack(side="right")
-
-        self.devices_frame = tk.Frame(dev_card.body, bg=C_CARD)
-        self.devices_frame.pack(fill="x", pady=(8, 0))
-
-        self._empty_dev_lbl = tk.Label(
-            self.devices_frame, text="暂无设备连接",
-            bg=C_CARD, fg=C_DIM_2, font=(F_UI, 10), anchor="w")
-        self._empty_dev_lbl.pack(anchor="w", pady=2)
-
         # ---- 正在传输 ----
-        tr_card = Card(parent, padding=(18, 16, 18, 16),
-                       bg=C_BG, card_bg=C_CARD, radius=12)
-        tr_card.grid(row=1, column=0, sticky="ew", pady=(0, 14))
+        tr_sec = tk.Frame(parent, bg=C_BG)
+        tr_sec.grid(row=0, column=0, sticky="ew", padx=24, pady=(20, 16))
 
-        head2 = tk.Frame(tr_card.body, bg=C_CARD)
+        head2 = tk.Frame(tr_sec, bg=C_BG)
         head2.pack(fill="x")
 
-        tk.Label(head2, text="正在传输", bg=C_CARD, fg=C_TEXT,
-                 font=(F_UI, 12, "bold")).pack(side="left")
+        tk.Label(head2, text="正在传输", bg=C_BG, fg=C_TEXT,
+                 font=(F_UI, 13, "bold")).pack(side="left")
 
         self._clear_done_btn = tk.Label(
-            head2, text="清除已完成", bg=C_CARD, fg=C_DIM_2,
-            font=(F_UI, 9), cursor="hand2")
+            head2, text="清除已完成", bg=C_BG, fg=C_DIM,
+            font=(F_UI, 10), cursor="hand2", padx=4, pady=2)
         self._clear_done_btn.pack(side="right")
         self._clear_done_btn.bind("<Button-1>",
                                     lambda e: self._clear_done_transfers())
         self._clear_done_btn.bind(
             "<Enter>", lambda e: self._clear_done_btn.configure(fg=C_ACCENT))
         self._clear_done_btn.bind(
-            "<Leave>", lambda e: self._clear_done_btn.configure(fg=C_DIM_2))
+            "<Leave>", lambda e: self._clear_done_btn.configure(fg=C_DIM))
 
-        self.transfers_frame = tk.Frame(tr_card.body, bg=C_CARD)
-        self.transfers_frame.pack(fill="x", pady=(8, 0))
+        self.transfers_frame = tk.Frame(tr_sec, bg=C_BG)
+        self.transfers_frame.pack(fill="x", pady=(10, 0))
 
         self._empty_transfer_lbl = tk.Label(
-            self.transfers_frame, text="空闲",
-            bg=C_CARD, fg=C_DIM_2, font=(F_UI, 10), anchor="w")
-        self._empty_transfer_lbl.pack(anchor="w", pady=2)
+            self.transfers_frame, text="当前无活跃传输任务",
+            bg=C_BG, fg=C_DIM, font=(F_UI, 10), anchor="w")
+        self._empty_transfer_lbl.pack(anchor="w", pady=4)
+
+        # 内容区分隔线
+        tk.Frame(parent, bg=C_BORDER, height=1).grid(
+            row=1, column=0, sticky="ew", padx=24)
 
         # ---- 活动日志 ----
-        log_card = Card(parent, padding=(18, 16, 18, 16),
-                        bg=C_BG, card_bg=C_CARD, radius=12)
-        log_card.grid(row=2, column=0, sticky="nsew")
+        log_sec = tk.Frame(parent, bg=C_BG)
+        log_sec.grid(row=2, column=0, sticky="nsew", padx=24, pady=(16, 20))
+        log_sec.columnconfigure(0, weight=1)
+        log_sec.rowconfigure(1, weight=1)
 
-        head3 = tk.Frame(log_card.body, bg=C_CARD)
-        head3.pack(fill="x")
+        head3 = tk.Frame(log_sec, bg=C_BG)
+        head3.grid(row=0, column=0, sticky="ew", pady=(0, 10))
 
-        tk.Label(head3, text="活动日志", bg=C_CARD, fg=C_TEXT,
-                 font=(F_UI, 12, "bold")).pack(side="left")
+        tk.Label(head3, text="活动日志", bg=C_BG, fg=C_TEXT,
+                 font=(F_UI, 13, "bold")).pack(side="left")
 
         self._clear_log_btn = tk.Label(
-            head3, text="清空", bg=C_CARD, fg=C_DIM_2,
-            font=(F_UI, 9), cursor="hand2")
+            head3, text="清空日志", bg=C_BG, fg=C_DIM,
+            font=(F_UI, 10), cursor="hand2", padx=4, pady=2)
         self._clear_log_btn.pack(side="right")
         self._clear_log_btn.bind("<Button-1>",
                                     lambda e: self._clear_logs())
         self._clear_log_btn.bind(
             "<Enter>", lambda e: self._clear_log_btn.configure(fg=C_ACCENT))
         self._clear_log_btn.bind(
-            "<Leave>", lambda e: self._clear_log_btn.configure(fg=C_DIM_2))
+            "<Leave>", lambda e: self._clear_log_btn.configure(fg=C_DIM))
 
-        # Text + 滚动条
-        log_wrap = tk.Frame(log_card.body, bg=C_CARD)
-        log_wrap.pack(fill="both", expand=True, pady=(8, 0))
+        # 内嵌控制台面板（C_WELL + 1px 描边）
+        log_shell = tk.Frame(log_sec, bg=C_BORDER, padx=1, pady=1)
+        log_shell.grid(row=1, column=0, sticky="nsew")
+        log_shell.columnconfigure(0, weight=1)
+        log_shell.rowconfigure(0, weight=1)
+
+        log_wrap = tk.Frame(log_shell, bg=C_WELL)
+        log_wrap.grid(row=0, column=0, sticky="nsew")
         log_wrap.columnconfigure(0, weight=1)
         log_wrap.rowconfigure(0, weight=1)
 
         self.logs_text = tk.Text(
             log_wrap,
             wrap="word",
-            font=(self.FONT_MONO, 9),
-            bg=C_CARD, fg=C_TEXT_2,
+            font=(self.FONT_MONO, 10),
+            bg=C_WELL, fg=C_TEXT_2,
             relief="flat", bd=0,
-            padx=2, pady=2,
+            padx=12, pady=10,
             state="disabled",
             insertbackground=C_ACCENT,
             selectbackground=C_ACCENT_SOFT,
             selectforeground=C_TEXT,
-            spacing1=2, spacing3=2,
+            spacing1=3, spacing3=3,
         )
         self.logs_text.grid(row=0, column=0, sticky="nsew")
 
@@ -3627,9 +3667,9 @@ class App:
         try:
             sb_style.configure(
                 "Modern.Vertical.TScrollbar",
-                background=C_CARD, troughcolor=C_CARD,
-                bordercolor=C_CARD, arrowcolor=C_DIM_2,
-                lightcolor=C_CARD, darkcolor=C_CARD,
+                background=C_BORDER_2, troughcolor=C_WELL,
+                bordercolor=C_WELL, arrowcolor=C_DIM,
+                lightcolor=C_BORDER_2, darkcolor=C_BORDER_2,
                 gripcount=0, relief="flat", borderwidth=0,
             )
             self._sb = ttk.Scrollbar(
@@ -3640,17 +3680,17 @@ class App:
         except Exception:
             self._sb = ttk.Scrollbar(
                 log_wrap, orient="vertical", command=self.logs_text.yview)
-        self._sb.grid(row=0, column=1, sticky="ns", padx=(6, 0))
+        self._sb.grid(row=0, column=1, sticky="ns", padx=(2, 2), pady=2)
         self.logs_text.configure(yscrollcommand=self._sb.set)
 
         self.logs_text.tag_configure(
-            "time", foreground=C_DIM_2, font=(self.FONT_MONO, 9))
+            "time", foreground=C_DIM_2, font=(self.FONT_MONO, 10))
         self.logs_text.tag_configure(
-            "ok", foreground=C_SUCCESS, font=(self.FONT_MONO, 9))
+            "ok", foreground=C_SUCCESS, font=(self.FONT_MONO, 10))
         self.logs_text.tag_configure(
-            "warn", foreground=C_WARN, font=(self.FONT_MONO, 9))
+            "warn", foreground=C_WARN, font=(self.FONT_MONO, 10))
         self.logs_text.tag_configure(
-            "error", foreground=C_DANGER, font=(self.FONT_MONO, 9))
+            "error", foreground=C_DANGER, font=(self.FONT_MONO, 10))
 
     # ------------------------------------------------------------------
     #  服务端启动 / 停止
@@ -3768,13 +3808,13 @@ class App:
         c = self.qr_canvas
         c.delete("all")
         if not ips:
-            c.create_text(120, 110, text="⚠️", font=(self.FONT_UI, 30),
+            c.create_text(110, 98, text="⚠️", font=(self.FONT_UI, 28),
                           fill=C_WARN)
-            c.create_text(120, 150, text="未检测到局域网 IP",
+            c.create_text(110, 138, text="未检测到局域网 IP",
                           font=(self.FONT_UI, 10), fill=C_DIM)
-            c.create_text(120, 172, text="请连接局域网",
+            c.create_text(110, 160, text="请连接同一局域网",
                           font=(self.FONT_UI, 9), fill=C_DIM_2)
-            self.qr_url_label.configure(text="等待网络连接…", fg=C_DIM)
+            self.qr_url_label.configure(text="等待网络连接…", fg=C_DIM, bg=C_CARD)
             self._current_url = ""
             return
         url = f"http://{ips[0]}:{self.port}/"
@@ -3783,15 +3823,15 @@ class App:
         try:
             matrix = qr_encode(url)
         except Exception as e:
-            c.create_text(120, 120, text=f"二维码生成失败\n{e}",
-                          font=(self.FONT_UI, 9), fill=C_DANGER)
-            self.qr_url_label.configure(text="生成失败", fg=C_DANGER)
+            c.create_text(110, 110, text=f"二维码生成失败\n{e}",
+                          font=(self.FONT_UI, 10), fill=C_DANGER)
+            self.qr_url_label.configure(text="生成失败", fg=C_DANGER, bg=C_CARD)
             self._current_url = ""
             return
         n = len(matrix)
         quiet = 2
         total = n + 2 * quiet
-        size = 240
+        size = 220
         cell = size / total
         for y in range(n):
             for x in range(n):
@@ -3800,21 +3840,20 @@ class App:
                     y0 = (y + quiet) * cell
                     c.create_rectangle(x0, y0,
                                         x0 + cell + 0.5, y0 + cell + 0.5,
-                                        fill="#000000", outline="#000000")
-        
-        # 更新文字，取消 wraplength 避免换行
+                                        fill="#1d1d1f", outline="#1d1d1f")
+
         self.qr_url_label.configure(
-            text=url, fg=C_TEXT_2, bg=C_BG_SUB,
-            font=(self.FONT_MONO, 10)
+            text=url, fg=C_TEXT, bg=C_CARD,
+            font=(self.FONT_MONO, 9)
         )
 
     def _on_url_hover(self, hovering):
         if not self._current_url:
             return
         if hovering:
-            self.qr_url_label.configure(fg=C_TEXT, bg=C_BORDER)
+            self.qr_url_label.configure(fg=C_ACCENT, bg=C_ACCENT_SOFT)
         else:
-            self.qr_url_label.configure(fg=C_TEXT_2, bg=C_BG_SUB)
+            self.qr_url_label.configure(fg=C_TEXT, bg=C_CARD)
 
     def _on_url_clicked(self, e):
         if not self._current_url:
@@ -3823,7 +3862,7 @@ class App:
         try:
             self.root.clipboard_clear()
             self.root.clipboard_append(self._current_url)
-            self._flash_status("✓ 已复制地址并打开")
+            self._flash_status("✓ 已复制地址并在浏览器打开")
         except tk.TclError:
             pass
         # 2. 打开浏览器
@@ -3835,7 +3874,7 @@ class App:
     def _flash_status(self, text):
         self.status_lbl.configure(text=text, fg=C_ACCENT)
         self.root.after(2000, lambda: self.status_lbl.configure(
-            text="● 运行中", fg=C_SUCCESS))
+            text=f"● 运行中 · 端口 {self.port}", fg=C_SUCCESS))
 
     # ------------------------------------------------------------------
     #  在线设备列表
@@ -3867,15 +3906,16 @@ class App:
         for c in clients:
             is_self = c["key"] == _LOCAL_KEY
             row = _DeviceRow(self.devices_frame, c["name"], c["ip"],
-                              is_self=is_self, font=self.FONT_UI)
-            row.pack(fill="x", pady=2)
+                              is_self=is_self, font=self.FONT_UI,
+                              mono_font=self.FONT_MONO, bg=C_SIDEBAR)
+            row.pack(fill="x", pady=4)
             self._clients_widgets.append(row)
 
         if not clients:
             if not self._empty_dev_lbl.winfo_exists():
                 self._empty_dev_lbl = tk.Label(
-                    self.devices_frame, text="暂无设备连接",
-                    bg=C_CARD, fg=C_DIM_2,
+                    self.devices_frame, text="等待局域网设备接入…",
+                    bg=C_SIDEBAR, fg=C_DIM,
                     font=(self.FONT_UI, 10), anchor="w")
             self._empty_dev_lbl.pack(anchor="w", pady=2)
 
@@ -3921,10 +3961,10 @@ class App:
         else:
             if not self._empty_transfer_lbl.winfo_exists():
                 self._empty_transfer_lbl = tk.Label(
-                    self.transfers_frame, text="空闲",
-                    bg=C_CARD, fg=C_DIM_2,
+                    self.transfers_frame, text="当前无活跃传输任务",
+                    bg=C_BG, fg=C_DIM,
                     font=(self.FONT_UI, 10), anchor="w")
-            self._empty_transfer_lbl.pack(anchor="w", pady=2)
+            self._empty_transfer_lbl.pack(anchor="w", pady=4)
 
         # 更新或创建行
         for t in items:

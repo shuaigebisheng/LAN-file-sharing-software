@@ -4,107 +4,160 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>下载 · {{FILENAME}}</title>
 <style>
 :root{
-  --bg:#f6f5f2;--card:#ffffff;--text:#18181b;--dim:#71717a;
-  --accent:#18181b;--accent-fg:#ffffff;--accent-hover:#323238;
-  --bg-sub:#efede8;--border:#e5e3dc;
+  --bg:#f2f2f7;
+  --surface:#ffffff;
+  --fill:#ebebf0;
+  --fill-hover:#e2e2e9;
+  --text:#1d1d1f;
+  --text-2:#515159;
+  --dim:#63636b;
+  --sep:rgba(60,60,67,.14);
+  --accent:#0071e3;
+  --accent-fg:#ffffff;
+  --accent-hover:#0062c4;
+  --ring:0 0 0 3px rgba(0,113,227,.28);
+  --shadow:0 1px 2px rgba(0,0,0,.04), 0 12px 32px -12px rgba(0,0,0,.10);
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --bg:#111110;--card:#181817;--text:#f3f2ee;--dim:#9b9a94;
-    --accent:#f3f2ee;--accent-fg:#141413;--accent-hover:#dcdad2;
-    --bg-sub:#222220;--border:#292926;
+    --bg:#000000;
+    --surface:#1c1c1e;
+    --fill:#2c2c2e;
+    --fill-hover:#3a3a3c;
+    --text:#f5f5f7;
+    --text-2:#c7c7cc;
+    --dim:#98989d;
+    --sep:rgba(84,84,88,.48);
+    --accent:#0a84ff;
+    --accent-fg:#ffffff;
+    --accent-hover:#3399ff;
+    --ring:0 0 0 3px rgba(10,132,255,.36);
+    --shadow:0 16px 40px rgba(0,0,0,.55);
   }
 }
-*{box-sizing:border-box;}
+@media (prefers-contrast:more){
+  :root{
+    --dim:#3c3c43;
+    --sep:rgba(60,60,67,.38);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --dim:#d1d1d6;
+      --sep:rgba(255,255,255,.32);
+    }
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{margin:0;padding:0;}
 body{
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",
-              "Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",
+              "PingFang SC","Hiragino Sans GB","Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;
   background:var(--bg);color:var(--text);
   min-height:100vh;min-height:100dvh;
-  display:grid;place-items:center;padding:20px;
+  display:grid;place-items:center;
+  padding:max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   -webkit-font-smoothing:antialiased;
 }
 .card{
-  background:var(--card);border-radius:12px;border:1px solid var(--border);
-  padding:32px 26px;max-width:440px;width:100%;
-  box-shadow:0 1px 2px rgba(0,0,0,.04);
+  background:var(--surface);
+  border-radius:20px;
+  border:1px solid var(--sep);
+  padding:32px 26px 26px;
+  max-width:420px;width:100%;
+  box-shadow:var(--shadow);
   text-align:center;
 }
-.head{display:flex;justify-content:center;margin-bottom:18px;}
+.head{display:flex;justify-content:center;margin-bottom:20px;}
 .icon{
-  width:56px;height:56px;
-  border-radius:10px;background:var(--bg-sub);border:1px solid var(--border);
-  color:var(--text);display:grid;place-items:center;
+  width:64px;height:64px;
+  border-radius:16px;
+  background:rgba(0,113,227,.10);
+  color:var(--accent);
+  display:grid;place-items:center;
 }
-.icon svg{width:26px;height:26px;}
+@media (prefers-color-scheme:dark){
+  .icon{background:rgba(10,132,255,.16);}
+}
+.icon svg{width:30px;height:30px;}
 .thumb{
-  width:152px;height:152px;
-  border-radius:10px;object-fit:cover;
-  background:var(--bg-sub);display:block;
-  border:1px solid var(--border);
+  width:156px;height:156px;
+  border-radius:16px;object-fit:cover;
+  background:var(--fill);display:block;
+  border:1px solid var(--sep);
 }
 h1{
-  font-size:18px;margin:0 0 10px;font-weight:700;
-  letter-spacing:-.01em;
+  font-size:20px;margin:0 0 10px;font-weight:650;
+  letter-spacing:-.02em;line-height:1.25;
 }
 .filename{
-  font-size:14px;color:var(--text);font-weight:600;
+  font-size:15px;color:var(--text);font-weight:550;
   margin:0 0 6px;word-break:break-all;line-height:1.45;
 }
 .meta{
-  font-size:12.5px;color:var(--dim);margin:0 0 22px;
+  font-size:13px;color:var(--dim);margin:0 0 20px;
   font-variant-numeric:tabular-nums;
 }
 .status{
-  font-size:13px;color:var(--dim);
-  margin:0 0 22px;min-height:20px;line-height:1.55;
+  font-size:13.5px;color:var(--text-2);
+  background:var(--fill);
+  border-radius:12px;
+  padding:10px 14px;
+  margin:0 0 22px;min-height:40px;line-height:1.5;
+}
+.actions{
+  display:flex;flex-direction:column;gap:10px;
 }
 .btn{
   display:inline-flex;align-items:center;justify-content:center;
-  gap:8px;padding:10px 24px;border-radius:8px;
+  gap:8px;min-height:44px;width:100%;
+  padding:10px 22px;border-radius:999px;
   background:var(--accent);color:var(--accent-fg);
-  font-size:14px;font-weight:600;font-family:inherit;
+  font-size:15px;font-weight:600;font-family:inherit;
   text-decoration:none;cursor:pointer;border:none;
-  transition:background .15s;
+  transition:background .15s, transform .12s ease;
 }
 .btn:hover{background:var(--accent-hover);}
-.btn:active{opacity:.9;}
-.btn svg{width:16px;height:16px;flex:0 0 auto;}
+.btn:active{transform:scale(.985);}
+.btn:focus-visible{outline:none;box-shadow:var(--ring);}
+.btn svg{width:17px;height:17px;flex:0 0 auto;}
 .btn-secondary{
-  background:transparent;color:var(--dim);
-  border:1px solid var(--border);font-weight:500;
-  font-size:12.5px;padding:8px 18px;margin-top:14px;
+  background:var(--fill);color:var(--text);
+  font-weight:500;font-size:14px;
 }
-.btn-secondary:hover{background:var(--bg);color:var(--text);}
+.btn-secondary:hover{background:var(--fill-hover);}
+@media (prefers-reduced-motion:reduce){
+  .btn{transition:none;}
+  .btn:active{transform:none;}
+}
 </style>
 </head>
 <body>
-<div class="card" id="pageCard" data-filename="{{FILENAME_ATTR}}">
+<main class="card" id="pageCard" data-filename="{{FILENAME_ATTR}}">
   <div class="head">{{HEAD_BLOCK}}</div>
 
   <h1>文件下载</h1>
   <div class="filename">{{FILENAME}}</div>
   <div class="meta">{{SIZE}} · {{MTIME}}</div>
-  <div class="status" id="status">正在准备下载…</div>
+  <div class="status" id="status" role="status" aria-live="polite">正在准备下载…</div>
 
-  <button class="btn" id="dlBtn" type="button">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-      <polyline points="7 10 12 15 17 10"/>
-      <line x1="12" y1="15" x2="12" y2="3"/>
-    </svg>
-    <span id="btnText">开始下载</span>
-  </button>
-
-  <div>
+  <div class="actions">
+    <button class="btn" id="dlBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      <span id="btnText">开始下载</span>
+    </button>
     <a class="btn btn-secondary" href="/">返回文件列表</a>
   </div>
-</div>
+</main>
 
 <script>
 (function(){
@@ -132,13 +185,11 @@ h1{
     btnTxt.textContent = '重新下载';
   }
 
-  // 每次点击都触发一次下载
   dl.addEventListener('click', function(){
     doDownload();
     markStarted();
   });
 
-  // 页面加载后自动尝试一次（从微信跳浏览器时通常已满足 user gesture）
   setTimeout(function(){
     try{
       doDownload();

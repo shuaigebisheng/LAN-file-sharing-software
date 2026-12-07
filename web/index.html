@@ -4,184 +4,210 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>局域网互传</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<div class="wrap">
-  <header class="hero">
+
+<header class="topbar" role="banner">
+  <div class="topbar-inner">
     <div class="hero-left">
       <div class="logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
           <path d="M7 16V4m0 0L3 8m4-4l4 4"/>
           <path d="M17 8v12m0 0l4-4m-4 4l-4-4"/>
         </svg>
       </div>
       <div class="hero-info">
         <h1>局域网互传</h1>
-        <button type="button" class="device-chip" id="deviceChip" title="点击修改设备名">
+        <button type="button" class="device-chip" id="deviceChip" title="点击修改本机名称" aria-label="修改本机设备名">
           <span class="device-chip-name" id="deviceChipName">识别中…</span>
-          <svg class="device-chip-arrow" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <svg class="device-chip-arrow" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         </button>
       </div>
     </div>
+
     <div class="hero-right">
-      <button type="button" class="qr-open-btn" id="qrOpenBtn" title="扫码连接">
+      <div class="peer-pill" id="peerPill" hidden aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="peerPillText">0 台设备在线</span>
+      </div>
+      <button type="button" class="qr-open-btn" id="qrOpenBtn" title="扫码连接" aria-label="显示连接二维码">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="7" height="7" rx="1"/>
-          <rect x="14" y="3" width="7" height="7" rx="1"/>
-          <rect x="3" y="14" width="7" height="7" rx="1"/>
+             stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.2"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.2"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.2"/>
           <path d="M14 14h3v3h-3z"/>
           <path d="M20 14v3"/>
           <path d="M14 20h3"/>
           <path d="M20 20h.01"/>
         </svg>
-        <span class="qr-open-btn-text">扫码</span>
+        <span class="qr-open-btn-text">扫码连接</span>
       </button>
     </div>
-  </header>
+  </div>
+</header>
 
-  <section class="card send-card">
-    <div class="card-head">
-      <h2>发送文件</h2>
-      <div class="peer-pill" id="peerPill" hidden>
-        <span class="dot"></span>
-        <span id="peerPillText">0 台设备在线</span>
-      </div>
-    </div>
-
-    <div class="send-target">
-      <span class="send-target-label">发送给</span>
-      <div class="target-dropdown" id="targetDropdown">
-        <button type="button" class="target-btn" id="targetBtn" aria-haspopup="listbox" aria-expanded="false">
-          <span class="target-btn-text" id="targetBtnText">所有人（共享）</span>
-          <svg class="target-btn-arrow" width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l4 4 4-4"/></svg>
-        </button>
-        <ul class="target-menu" id="targetMenu" hidden role="listbox"></ul>
-      </div>
-      <select id="targetSelect" hidden>
-        <option value="__none__" selected>请选择接收者…</option>
-        <option value="">所有人（共享）</option>
-      </select>
-    </div>
-
-    <label class="dropzone" id="dropzone" for="fileInput">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-           stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-        <polyline points="17 8 12 3 7 8"/>
-        <line x1="12" y1="3" x2="12" y2="15"/>
-      </svg>
-      <span class="dz-label">点击选择文件</span>
-      <span class="dz-hint">或拖拽文件到页面任意位置</span>
-    </label>
-    <input type="file" id="fileInput" multiple hidden>
-
-    <div class="queue" id="queuePanel" hidden>
-      <div class="queue-head">
-        <span class="queue-summary" id="queueSummary"></span>
-        <div class="queue-actions">
-          <button class="mini-btn" id="pauseAllBtn">全部暂停</button>
-          <button class="mini-btn" id="resumeAllBtn">全部继续</button>
-          <button class="mini-btn" id="clearDoneBtn">清除已完成</button>
-          <button class="mini-btn" id="clearAllBtn">全部清除</button>
+<div class="wrap">
+  <main class="workspace">
+    <aside class="rail" aria-label="发送文件">
+      <section class="card send-card" id="sendCard">
+        <div class="card-head">
+          <h2>发送文件</h2>
         </div>
-      </div>
-      <ul class="queue-list" id="queueList"></ul>
-    </div>
-  </section>
 
-  <section class="card files-card">
-    <div class="card-head">
-      <h2>共享文件</h2>
-      <div class="card-head-actions">
-        <div class="file-head-normal" id="fileHeadNormal">
+        <div class="send-main">
+          <div class="send-target">
+            <label class="send-target-label" for="targetBtn">发送给</label>
+            <div class="target-dropdown" id="targetDropdown">
+              <button type="button" class="target-btn" id="targetBtn" aria-haspopup="listbox" aria-expanded="false">
+                <span class="target-btn-text" id="targetBtnText">所有人（共享）</span>
+                <svg class="target-btn-arrow" width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l4 4 4-4"/></svg>
+              </button>
+              <ul class="target-menu" id="targetMenu" hidden role="listbox"></ul>
+            </div>
+            <select id="targetSelect" hidden>
+              <option value="__none__" selected>请选择接收者…</option>
+              <option value="">所有人（共享）</option>
+            </select>
+          </div>
+
+          <label class="dropzone" id="dropzone" for="fileInput">
+            <span class="dz-portal" aria-hidden="true">
+              <span class="dz-ring dz-ring-outer"></span>
+              <span class="dz-ring dz-ring-inner"></span>
+              <span class="dz-core">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                     stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V4"/>
+                  <polyline points="7 9 12 4 17 9"/>
+                  <path d="M20 16.5v1.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1.5"/>
+                </svg>
+              </span>
+            </span>
+            <span class="dz-label">选取文件以发送</span>
+            <span class="dz-hint dz-hint-desktop">或拖拽文件到页面任意位置</span>
+            <span class="dz-hint dz-hint-touch">支持照片、视频与各类文件</span>
+          </label>
+        </div>
+        <input type="file" id="fileInput" multiple hidden>
+
+        <div class="queue" id="queuePanel" hidden>
+          <div class="queue-head">
+            <span class="queue-summary" id="queueSummary"></span>
+            <button type="button" class="mini-btn queue-toggle-btn" id="queueToggleBtn" aria-expanded="false">展开队列</button>
+            <div class="queue-actions">
+              <button type="button" class="mini-btn" id="pauseAllBtn">全部暂停</button>
+              <button type="button" class="mini-btn" id="resumeAllBtn">全部继续</button>
+              <button type="button" class="mini-btn" id="clearDoneBtn">清除已完成</button>
+              <button type="button" class="mini-btn" id="clearAllBtn">全部清除</button>
+            </div>
+          </div>
+          <ul class="queue-list" id="queueList"></ul>
+        </div>
+      </section>
+    </aside>
+
+    <section class="card files-card" aria-label="共享文件列表">
+      <div class="card-head">
+        <div class="files-title-group">
+          <h2>共享文件</h2>
           <span class="badge" id="fileCount">0</span>
-          <button type="button" class="files-select-btn" id="fileSelectBtn" title="多选">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-            <span class="files-select-btn-text">多选</span>
-          </button>
         </div>
-        <div class="file-head-select" id="fileHeadSelect" hidden>
-          <span class="files-selected-info" id="fileSelectedInfo">已选 0 项</span>
-          <button type="button" class="mini-btn" id="fileSelectAllBtn">全选</button>
-          <button type="button" class="mini-btn primary" id="fileZipBtn" disabled>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="file-zip-text">打包下载</span>
-          </button>
-          <button type="button" class="files-select-btn" id="fileSelectExitBtn" title="退出多选">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
+        <div class="card-head-actions">
+          <div class="file-head-normal" id="fileHeadNormal">
+            <button type="button" class="files-select-btn" id="fileSelectBtn" title="多选" aria-label="进入多选模式">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span class="files-select-btn-text">选择</span>
+            </button>
+          </div>
+          <div class="file-head-select" id="fileHeadSelect" hidden>
+            <span class="files-selected-info" id="fileSelectedInfo">已选 0 项</span>
+            <button type="button" class="mini-btn" id="fileSelectAllBtn">全选</button>
+            <button type="button" class="mini-btn primary" id="fileZipBtn" disabled>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="file-zip-text">打包下载</span>
+            </button>
+            <button type="button" class="files-select-btn" id="fileSelectExitBtn" title="完成" aria-label="退出多选模式">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="files-toolbar">
-      <div class="files-search">
-        <svg class="files-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="search" id="fileSearch" placeholder="搜索文件名…" autocomplete="off" spellcheck="false" enterkeyhint="search">
-        <button type="button" class="files-search-clear" id="fileSearchClear" hidden aria-label="清除">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <div class="files-toolbar">
+        <div class="files-search">
+          <svg class="files-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="fileSearch" placeholder="搜索文件名" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="搜索文件名">
+          <button type="button" class="files-search-clear" id="fileSearchClear" hidden aria-label="清除搜索">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <div class="files-sort" id="fileSortDropdown">
+          <button type="button" class="files-sort-btn" id="fileSortBtn" aria-haspopup="listbox" aria-expanded="false" title="排序方式">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4"/></svg>
+            <span id="fileSortLabel">最新上传</span>
+            <svg class="files-sort-arrow" width="10" height="6" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l4 4 4-4"/></svg>
+          </button>
+          <ul class="files-sort-menu" id="fileSortMenu" hidden role="listbox"></ul>
+        </div>
+      </div>
+
+      <div class="files-tabs" id="fileTabs" role="tablist" aria-label="文件分类">
+        <span class="files-tabs-indicator" id="fileTabsIndicator" aria-hidden="true"></span>
+        <button type="button" class="files-tab is-active" data-cat="all" role="tab" aria-selected="true">
+          <span>全部</span><span class="files-tab-count" data-cat-count="all">0</span>
+        </button>
+        <button type="button" class="files-tab" data-cat="img" role="tab" aria-selected="false">
+          <span>图片</span><span class="files-tab-count" data-cat-count="img">0</span>
+        </button>
+        <button type="button" class="files-tab" data-cat="vid" role="tab" aria-selected="false">
+          <span>视频</span><span class="files-tab-count" data-cat-count="vid">0</span>
+        </button>
+        <button type="button" class="files-tab" data-cat="aud" role="tab" aria-selected="false">
+          <span>音频</span><span class="files-tab-count" data-cat-count="aud">0</span>
+        </button>
+        <button type="button" class="files-tab" data-cat="doc" role="tab" aria-selected="false">
+          <span>文档</span><span class="files-tab-count" data-cat-count="doc">0</span>
+        </button>
+        <button type="button" class="files-tab" data-cat="zip" role="tab" aria-selected="false">
+          <span>压缩包</span><span class="files-tab-count" data-cat-count="zip">0</span>
+        </button>
+        <button type="button" class="files-tab" data-cat="other" role="tab" aria-selected="false">
+          <span>其他</span><span class="files-tab-count" data-cat-count="other">0</span>
         </button>
       </div>
 
-      <div class="files-sort" id="fileSortDropdown">
-        <button type="button" class="files-sort-btn" id="fileSortBtn" aria-haspopup="listbox" aria-expanded="false" title="排序">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M10 18h4"/></svg>
-          <span id="fileSortLabel">最新上传</span>
-          <svg class="files-sort-arrow" width="10" height="6" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l4 4 4-4"/></svg>
+      <ul class="file-list" id="fileList"></ul>
+
+      <div class="files-pager" id="filesPager" hidden>
+        <button type="button" class="pager-btn" id="pagerFirst" title="第一页" aria-label="第一页">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
         </button>
-        <ul class="files-sort-menu" id="fileSortMenu" hidden role="listbox"></ul>
+        <button type="button" class="pager-btn" id="pagerPrev" title="上一页" aria-label="上一页">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <span class="pager-info" id="pagerInfo">1 / 1</span>
+        <button type="button" class="pager-btn" id="pagerNext" title="下一页" aria-label="下一页">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <button type="button" class="pager-btn" id="pagerLast" title="最后一页" aria-label="最后一页">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
+        </button>
       </div>
-    </div>
-
-    <div class="files-tabs" id="fileTabs" role="tablist">
-      <button type="button" class="files-tab is-active" data-cat="all" role="tab">
-        <span>全部</span><span class="files-tab-count" data-cat-count="all">0</span>
-      </button>
-      <button type="button" class="files-tab" data-cat="img" role="tab">
-        <span>图片</span><span class="files-tab-count" data-cat-count="img">0</span>
-      </button>
-      <button type="button" class="files-tab" data-cat="vid" role="tab">
-        <span>视频</span><span class="files-tab-count" data-cat-count="vid">0</span>
-      </button>
-      <button type="button" class="files-tab" data-cat="aud" role="tab">
-        <span>音频</span><span class="files-tab-count" data-cat-count="aud">0</span>
-      </button>
-      <button type="button" class="files-tab" data-cat="doc" role="tab">
-        <span>文档</span><span class="files-tab-count" data-cat-count="doc">0</span>
-      </button>
-      <button type="button" class="files-tab" data-cat="zip" role="tab">
-        <span>压缩包</span><span class="files-tab-count" data-cat-count="zip">0</span>
-      </button>
-      <button type="button" class="files-tab" data-cat="other" role="tab">
-        <span>其他</span><span class="files-tab-count" data-cat-count="other">0</span>
-      </button>
-    </div>
-
-    <ul class="file-list" id="fileList"></ul>
-
-    <div class="files-pager" id="filesPager" hidden>
-      <button type="button" class="pager-btn" id="pagerFirst" title="第一页">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
-      </button>
-      <button type="button" class="pager-btn" id="pagerPrev" title="上一页">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-      </button>
-      <span class="pager-info" id="pagerInfo">1 / 1</span>
-      <button type="button" class="pager-btn" id="pagerNext" title="下一页">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-      </button>
-      <button type="button" class="pager-btn" id="pagerLast" title="最后一页">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
-      </button>
-    </div>
-  </section>
-
-  <footer class="foot">
-    <span>只有你和接收者能看到你发送的文件</span>
-  </footer>
+    </section>
+  </main>
 </div>
+
+<button type="button" class="back-top-btn" id="backTopBtn" title="回到顶部" aria-label="回到顶部">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 19V5"/>
+    <polyline points="5 12 12 5 19 12"/>
+  </svg>
+</button>
 
 <script src="/static/jszip.min.js"></script>
 <script src="/static/docx-preview.min.js"></script>

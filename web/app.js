@@ -137,17 +137,15 @@ function cssEscape(s){
 
 function toast(msg){
   const el = document.createElement('div');
+  el.className = 'toast-pill';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
   el.textContent = msg;
-  el.style.cssText =
-    'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);' +
-    'background:var(--accent);color:var(--accent-fg);padding:9px 18px;border-radius:8px;' +
-    'font-size:13px;font-weight:500;z-index:999;' +
-    'box-shadow:0 4px 16px rgba(0,0,0,.18);';
   document.body.appendChild(el);
   setTimeout(() => {
-    el.style.transition = 'opacity .2s';
+    el.style.transition = 'opacity .2s ease';
     el.style.opacity = '0';
-    setTimeout(() => el.remove(), 200);
+    setTimeout(() => el.remove(), 220);
   }, 1800);
 }
 
@@ -187,9 +185,9 @@ function showWechatDownloadGuide(name){
       '</p>' +
       '<div style="display:flex;gap:8px;margin-bottom:16px;">' +
         '<input id="wxDlUrl" readonly ' +
-               'style="flex:1;min-width:0;padding:9px 10px;' +
-                      'border:1px solid var(--border-2);border-radius:8px;' +
-                      'font-size:12.5px;background:var(--bg-sub);' +
+               'style="flex:1;min-width:0;padding:10px 12px;' +
+                      'border:1px solid var(--border-2);border-radius:10px;' +
+                      'font-size:16px;background:var(--fill-control);' +
                       'color:var(--text);box-sizing:border-box;">' +
         '<button class="mini-btn primary" id="wxDlCopy" ' +
                 'style="flex:0 0 auto;">复制</button>' +
@@ -1254,6 +1252,41 @@ function renderFiles(){
   updateFileSelectInfo(list);
 }
 
+const fileTabsIndicator = $('fileTabsIndicator');
+let _tabsIndicatorInited = false;
+let _tabsLastLeft = -1;
+let _tabsLastWidth = -1;
+
+function syncFileTabsIndicator(animate = true){
+  if(!fileTabs || !fileTabsIndicator) return;
+  const active = fileTabs.querySelector('.files-tab.is-active');
+  if(!active) return;
+  const left = active.offsetLeft;
+  const width = active.offsetWidth;
+  if(width <= 0) return;
+
+  // 若目标位置和宽度未变，不要打断正在播放的过渡动画
+  if(_tabsIndicatorInited && Math.abs(left - _tabsLastLeft) < 0.5 && Math.abs(width - _tabsLastWidth) < 0.5){
+    return;
+  }
+
+  const shouldDisableAnim = !animate || !_tabsIndicatorInited;
+  if(shouldDisableAnim) fileTabsIndicator.classList.add('no-anim');
+
+  fileTabsIndicator.style.width = width + 'px';
+  fileTabsIndicator.style.transform = 'translate3d(' + left + 'px, 0, 0)';
+  fileTabs.classList.add('has-indicator');
+
+  _tabsLastLeft = left;
+  _tabsLastWidth = width;
+  _tabsIndicatorInited = true;
+
+  if(shouldDisableAnim){
+    void fileTabsIndicator.offsetWidth;
+    fileTabsIndicator.classList.remove('no-anim');
+  }
+}
+
 function updateFileTabCounts(){
   const counts = filePage.counts;
   const tabs = fileTabs.querySelectorAll('.files-tab');
@@ -1262,8 +1295,11 @@ function updateFileTabCounts(){
     const cnt = counts[cat] || 0;
     const cntEl = tab.querySelector('.files-tab-count');
     if(cntEl) cntEl.textContent = cnt;
-    tab.classList.toggle('is-active', cat === fileFilter.category);
+    const isAct = cat === fileFilter.category;
+    tab.classList.toggle('is-active', isAct);
+    tab.setAttribute('aria-selected', isAct ? 'true' : 'false');
   }
+  requestAnimationFrame(() => syncFileTabsIndicator(true));
 }
 
 function pruneSelected(){
@@ -1297,16 +1333,217 @@ fileTabs.addEventListener('click', e => {
   if(!tab) return;
   const cat = tab.dataset.cat;
   if(fileFilter.category === cat) return;
+
+  const tabs = Array.from(fileTabs.querySelectorAll('.files-tab'));
+  const prevIdx = tabs.findIndex(t => t.dataset.cat === fileFilter.category);
+  const nextIdx = tabs.indexOf(tab);
+  const dirClass = nextIdx >= prevIdx ? 'is-switching-right' : 'is-switching-left';
+
   fileFilter.category = cat;
   saveFileFilter();
   filePage.offset = 0;
 
-  for(const t of fileTabs.querySelectorAll('.files-tab')){
-    t.classList.toggle('is-active', t.dataset.cat === cat);
+  for(const t of tabs){
+    const isAct = t.dataset.cat === cat;
+    t.classList.toggle('is-active', isAct);
+    t.setAttribute('aria-selected', isAct ? 'true' : 'false');
+  }
+  syncFileTabsIndicator(true);
+  if(tab.scrollIntoView){
+    tab.scrollIntoView({behavior: 'smooth', inline: 'nearest', block: 'nearest'});
+  }
+  if(fileList){
+    fileList.classList.remove('is-switching-right', 'is-switching-left');
+    void fileList.offsetWidth;
+    fileList.classList.add(dirClass);
   }
 
   refreshFiles(true);
 });
+
+/* 初始化滑块位置 + 监听尺寸变化 */
+requestAnimationFrame(() => syncFileTabsIndicator(false));
+if(typeof ResizeObserver !== 'undefined' && fileTabs){
+  new ResizeObserver(() => syncFileTabsIndicator(false)).observe(fileTabs);
+}
+window.addEventListener('resize', () => syncFileTabsIndicator(false), {passive: true});
+
+/* ---- 上传区滚动响应：宽屏电脑停靠右侧空白，移动端/窄屏顶部精简吸顶 ---- */
+(function initStickySendDock(){
+  const rail = document.querySelector('.rail');
+  const sendCard = $('sendCard');
+  const topbar = document.querySelector('.topbar');
+  const queueToggleBtn = $('queueToggleBtn');
+  if(!rail || !sendCard) return;
+
+  // mode: 'normal' | 'compact' | 'docked-right'
+  let mode = 'normal';
+  let rafId = 0;
+  let naturalCardHeight = 0;
+  const reducedMotionMQ = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+  if(queueToggleBtn){
+    queueToggleBtn.addEventListener('click', () => {
+      const expanded = sendCard.classList.toggle('queue-expanded');
+      queueToggleBtn.textContent = expanded ? '收起队列' : '展开队列';
+      queueToggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    });
+  }
+
+  function syncTopbarHeight(){
+    if(topbar){
+      document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px');
+    }
+  }
+
+  function isWideDesktop(){
+    return window.innerWidth >= 1320;
+  }
+
+  function clearShrinkTransform(){
+    sendCard.style.transform = '';
+    sendCard.style.opacity = '';
+  }
+
+  function applyDesktopScrollShrink(y, cardH){
+    if(reducedMotionMQ && reducedMotionMQ.matches){
+      clearShrinkTransform();
+      return;
+    }
+    if(y <= 2){
+      clearShrinkTransform();
+      return;
+    }
+    const p = Math.max(0, Math.min(1, y / Math.max(cardH, 180)));
+    const scale = 1 - p * 0.14;
+    const ty = p * 22;
+    const opacity = 1 - Math.pow(p, 1.35) * 0.88;
+    sendCard.style.transform =
+      'translate3d(0, ' + ty.toFixed(1) + 'px, 0) scale(' + scale.toFixed(4) + ')';
+    sendCard.style.opacity = opacity.toFixed(3);
+  }
+
+  function setMode(next){
+    if(next === mode) return;
+    if(next === 'docked-right'){
+      // 锁住占位高度，脱离文档流到右侧时页面零跳动
+      if(mode === 'normal'){
+        naturalCardHeight = sendCard.offsetHeight;
+        rail.style.minHeight = naturalCardHeight + 'px';
+      }
+      clearShrinkTransform();
+      sendCard.classList.remove('is-compact', 'queue-expanded');
+      sendCard.classList.add('is-docked-right');
+    } else if(next === 'compact'){
+      if(mode === 'normal'){
+        naturalCardHeight = sendCard.offsetHeight;
+        rail.style.minHeight = naturalCardHeight + 'px';
+      }
+      clearShrinkTransform();
+      sendCard.classList.remove('is-docked-right');
+      sendCard.classList.add('is-compact');
+    } else {
+      rail.style.minHeight = '';
+      sendCard.classList.remove('is-compact', 'is-docked-right', 'queue-expanded');
+      if(queueToggleBtn){
+        queueToggleBtn.textContent = '展开队列';
+        queueToggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+    mode = next;
+  }
+
+  function isTopbarSticky(){
+    return !!(topbar && getComputedStyle(topbar).position === 'sticky');
+  }
+
+  function evaluate(){
+    rafId = 0;
+    const y = window.scrollY || window.pageYOffset || 0;
+    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+    const wide = isWideDesktop();
+    const topbarH = (topbar && !isTopbarSticky()) ? topbar.offsetHeight : 0;
+
+    if(mode === 'normal'){
+      const cardH = sendCard.offsetHeight || 260;
+      naturalCardHeight = cardH;
+      // 宽屏端等卡片缩完滚出后停靠右侧；移动端等顶栏+卡片滚出后单层紧凑条贴顶滑入
+      const enterThreshold = wide
+        ? (cardH + 14)
+        : Math.max(180, topbarH + cardH - 12);
+      if(y > enterThreshold && scrollable > 220){
+        setMode(wide ? 'docked-right' : 'compact');
+      } else if(wide && scrollable > 160){
+        applyDesktopScrollShrink(y, cardH);
+      } else {
+        clearShrinkTransform();
+      }
+    } else {
+      const refH = naturalCardHeight || 260;
+      const exitThreshold = wide
+        ? Math.max(120, refH - 16)
+        : Math.max(90, topbarH + 40);
+      if(y < exitThreshold){
+        setMode('normal');
+        if(wide && scrollable > 160){
+          applyDesktopScrollShrink(y, sendCard.offsetHeight || refH);
+        } else {
+          clearShrinkTransform();
+        }
+      } else {
+        const desired = wide ? 'docked-right' : 'compact';
+        if(desired !== mode) setMode(desired);
+      }
+    }
+  }
+
+  function onScroll(){
+    if(!rafId) rafId = requestAnimationFrame(evaluate);
+  }
+
+  syncTopbarHeight();
+  evaluate();
+  window.addEventListener('scroll', onScroll, {passive: true});
+  window.addEventListener('resize', () => {
+    syncTopbarHeight();
+    onScroll();
+  }, {passive: true});
+})();
+
+/* ---- 回到顶部快捷按钮 ---- */
+(function initBackToTop(){
+  const btn = $('backTopBtn');
+  if(!btn) return;
+  const reducedMQ = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+  let visible = false;
+  let rafId = 0;
+
+  function update(){
+    rafId = 0;
+    const y = window.scrollY || window.pageYOffset || 0;
+    const shouldShow = y > 280;
+    if(shouldShow !== visible){
+      visible = shouldShow;
+      btn.classList.toggle('is-visible', visible);
+    }
+  }
+
+  function onScroll(){
+    if(!rafId) rafId = requestAnimationFrame(update);
+  }
+
+  btn.addEventListener('click', () => {
+    const smooth = !(reducedMQ && reducedMQ.matches);
+    window.scrollTo({top: 0, behavior: smooth ? 'smooth' : 'auto'});
+  });
+
+  update();
+  window.addEventListener('scroll', onScroll, {passive: true});
+})();
 
 /* ---- 排序下拉 ---- */
 
@@ -1477,8 +1714,13 @@ function goToPage(page){
   try{
     const card = filesCard;
     if(card){
-      const top = card.getBoundingClientRect().top + window.scrollY - 12;
-      window.scrollTo({top: top, behavior: 'smooth'});
+      const topbar = document.querySelector('.topbar');
+      const topbarSticky = topbar && getComputedStyle(topbar).position === 'sticky';
+      const sendCard = $('sendCard');
+      const compactTop = sendCard && sendCard.classList.contains('is-compact');
+      const offset = (topbarSticky ? topbar.offsetHeight : 0) + (compactTop ? sendCard.offsetHeight + 8 : 0) + 14;
+      const top = card.getBoundingClientRect().top + window.scrollY - offset;
+      window.scrollTo({top: Math.max(0, top), behavior: 'smooth'});
     }
   }catch(e){}
 }
